@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>DeskGlance Wi-Fi</title>
+<h1>Wi-Fi and updates</h1>
+<p>Plain working page. Its look comes later.</p>
+<h2>Wi-Fi</h2>
+<form id="join"><p><label>Network <select id="nets"><option value="">Looking...</option></select></label> <button type="button" id="again">Look again</button></p>
+<p id="typed" hidden><label>Its name <input id="name" maxlength="32"></label></p>
+<p><label>Password <input id="password" type="password" maxlength="63" autocomplete="off"></label> <label><input id="show" type="checkbox"> Show</label></p><button>Join</button></form>
+<p>Only 2.4 GHz networks work with this screen.</p>
+<p id="joined" role="status"></p>
+<h2>Update</h2>
+<p>Running <b id="version"></b></p>
+<p><input id="file" type="file" accept=".bin" aria-label="Update file"> <button id="send">Install</button></p>
+<p><progress id="bar" max="1" hidden></progress></p>
+<p id="foreign" hidden><button id="anyway">Install it anyway</button></p>
+<p><button id="back">Go back to the previous program</button></p>
+<p id="updated" role="status"></p>
+<h2>How the screen is doing</h2>
+<p id="health"></p>
+<script>
+const $ = id => document.getElementById(id), wait = s => new Promise(r => setTimeout(r, s * 1000));
+let busy = false, room = 0;
+const CRASHING = "This version keeps crashing, so only this page is running. Install another version. To try this one again, switch the screen off and on.";
+const kb = n => Math.round(n / 1024) + " KB";
+const about = s => {
+  const h = s.health;
+  $("health").textContent = h ? `Memory: ${kb(h.free)} free, ${kb(h.lowest)} at its lowest, largest piece ${kb(h.piece)}. A picture takes ${h.frame} ms, slowest lately ${h.slowest} ms. Running for ${h.up} seconds. Last start: ${h.start}.` : "";
+  room = s.room; $("version").textContent = [s.integration, s.design, s.version].filter(Boolean).join(", "); };
+function post(path, body, moved) {
+  return new Promise((done, fail) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", path);
+    x.upload.onprogress = e => moved && moved(e.loaded / e.total);
+    x.onerror = () => fail(Error("The connection broke. Check the screen, then try again."));
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.response); } catch {} x.status === 200 ? done() : fail(Object.assign(Error(j.message || "The screen refused that."), { foreign: j.foreign })); };
+    x.send(body);
+  });
+}
+async function state() {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 4000);
+  try { return await (await fetch("/api/v1/wifi/state", { signal: stop.signal })).json(); } catch { return null; } finally { clearTimeout(t); }
+}
+async function look() {
+  $("nets").replaceChildren(new Option("Looking...", ""));
+  let list = [];
+  try { list = await (await fetch("/api/v1/wifi")).json(); } catch {}
+  $("nets").replaceChildren(...list.map(n => new Option(n.name + (n.open ? " (no password)" : ""), n.name)), new Option("Another network", ""));
+  $("nets").onchange();
+}
+$("nets").onchange = () => $("typed").hidden = $("nets").value !== "";
+$("again").onclick = look;
+$("show").onchange = () => $("password").type = $("show").checked ? "text" : "password";
+$("join").onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  busy = true;
+  const say = t => $("joined").textContent = t, name = $("nets").value || $("name").value;
+  try {
+    await post("/api/v1/wifi", JSON.stringify({ name, password: $("password").value }));
+    say("Joining. Your phone may lose this page: the screen shows how it went.");
+    for (let i = 0; i < 25; i++) {
+      await wait(2);
+      const s = await state();
+      if (!s || s.trying) continue;
+      if (s.online) say(`Joined ${name}. Put your phone back on that network, then open http://${s.address}`);
+      else if (s.problem) say(s.problem + ". Check it and try again.");
+      else continue;
+      break;
+    }
+  } catch (x) { say(x.message); }
+  busy = false;
+};
+async function restart(path, body) {
+  if (busy) return;
+  busy = true;
+  const say = t => $("updated").textContent = t;
+  $("bar").hidden = !body;
+  $("foreign").hidden = true;
+  try {
+    say(body ? "Installing. Keep it plugged in." : "Going back.");
+    await post(path, body, n => { $("bar").value = n; });
+    say("Restarting. Keep it plugged in.");
+    await wait(5);
+    let s;
+    for (let i = 0; i < 60; i++) {
+      s = await state();
+      if (s) about(s);
+      if (s && !s.trial) break;
+      if (s) say("Started. Checking that it works. Keep it plugged in.");
+      await wait(3);
+    }
+    say(!s ? "It hasn't come back yet. Look at the screen for its address." : s.rescue ? CRASHING : s.undone ? "That version failed, so the old one is back." : s.trial ? "It's running, but hasn't finished checking itself." : "Done. It's working.");
+  } catch (x) { say(x.message); $("foreign").hidden = !x.foreign; }
+  $("bar").hidden = true;
+  busy = false;
+}
+function install(path) {
+  const f = $("file").files[0];
+  if (f && !(room && f.size > room)) return restart(path, f);
+  $("updated").textContent = f ? "That file is too big for this screen. Nothing has changed." : "Choose a file first.";
+}
+$("send").onclick = () => install("/api/v1/update");
+$("anyway").onclick = () => install("/api/v1/update?anyway=1");
+$("file").onchange = () => $("foreign").hidden = true;
+$("back").onclick = () => restart("/api/v1/previous");
+state().then(s => { if (s) about(s); if (s && s.rescue) $("updated").textContent = CRASHING; });
+look();
+setInterval(async () => { if (busy || document.hidden) return; const s = await state(); if (s) about(s); }, 10000);  // tells the screen someone is still here
+</script>

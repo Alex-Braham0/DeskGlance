@@ -1,0 +1,19 @@
+/* Plain on purpose: how the site looks is still to be chosen */
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: #222; font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: 20px 16px 48px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 19px; margin: 32px 0 8px; }
+h3 { font-size: 16px; margin: 20px 0 4px; }
+p, ul, ol { margin: 0 0 12px; }
+ul, ol { padding-left: 24px; }
+a { color: #0b4fb3; }
+code { overflow-wrap: anywhere; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid #1a5fd0; outline-offset: 2px; }
+button { font: inherit; padding: 9px 16px; border: 1px solid #222; border-radius: 6px; background: #fff; color: #222; cursor: pointer; }
+.box { border: 1px solid #222; border-radius: 8px; padding: 16px; margin: 20px 0; }
+.box p:last-child { margin-bottom: 0; }
+.designs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 12px; }
+figure { margin: 0; text-align: center; }
+canvas { display: block; width: 100%; max-width: 240px; aspect-ratio: 1; margin: 0 auto 6px; background: #111; }
+[hidden] { display: none; }

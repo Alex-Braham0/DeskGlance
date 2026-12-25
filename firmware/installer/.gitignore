@@ -1,0 +1,5 @@
+sdkconfig.installer
+sdkconfig.rehearsal
+sdkconfig.virtual
+sdkconfig.virtual_rehearsal
+src/assets.h

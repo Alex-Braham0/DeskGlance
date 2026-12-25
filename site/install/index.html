@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install DeskGlance</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../site.css">
+<main>
+<p><a href="../">DeskGlance</a></p>
+<h1>Install DeskGlance</h1>
+
+<div class="box">
+<!--if none-->
+<p><b>There is no installer to download yet.</b> DeskGlance is still being tested. The installer will be here once it's released.</p>
+<!--end-->
+<!--if testing-->
+<p><b>For testers only.</b> No finished version has been released yet. The installer offers test versions only when you ask for them.</p>
+<!--end-->
+<!--if testing ready-->
+<p><a href="SDC2-deskglance-installer.bin" download>Download the installer</a><br>{{installer}}</p>
+<p>Don't rename it: the clock only takes files whose names start with <code>SDC2</code>.</p>
+<details><summary>Its SHA-256 fingerprint</summary><code>{{sha256}}</code></details>
+<!--end-->
+</div>
+
+<h2>Before you start</h2>
+<ul>
+<li><b>It must be an SDC2.</b> Many clocks look the same and have different parts inside. On your clock's own update page, it should ask for a file whose name starts with <code>SDC2</code></li>
+<li><b>Installing is one-way.</b> You can't go back to the original clock over Wi-Fi, and losing power at the wrong moment could leave the screen dark</li>
+</ul>
+<p><a href="https://github.com/Alex-Braham0/DeskGlance/blob/main/docs/INSTALL.md">Read the setup and install guide</a>. It has every step, and says exactly when not to unplug the screen.</p>
+
+<h2>Already have DeskGlance?</h2>
+<p>You don't need the installer again. Download a version here, then choose it on your screen's page, under <b>Wi-Fi and updates</b>.</p>
+{{versions}}
+</main>
+</html>

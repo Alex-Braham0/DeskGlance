@@ -1,0 +1,11 @@
+{
+  "integrations": [
+    { "id": "claude", "name": "Claude", "about": "Your Claude Code sessions, and when one needs you", "needs": "Needs a computer running Claude Code" }
+  ],
+  "designs": [
+    { "id": "liquid-glass", "name": "Liquid Glass" },
+    { "id": "y2k-desktop", "name": "Y2K Desktop" }
+  ],
+  "versions": [
+  ]
+}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeskGlance: a small screen that shows what your apps are doing</title>
+<meta name="description" content="Free, open firmware for the SDC2 smart weather clock. It shows your Claude Code sessions, and when one needs you.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="site.css">
+<main>
+<h1>DeskGlance</h1>
+<p>Free, open firmware for the <b>SDC2 "smart weather clock"</b>. It turns the cheap little Wi-Fi clock into a small screen that shows what your apps are doing, starting with Claude Code.</p>
+
+<div class="box">
+<!--if none-->
+<p><b>Not released yet.</b> DeskGlance is still being tested, so there is nothing to install. This page shows what is coming.</p>
+<!--end-->
+<!--if testing-->
+<p><b>Still being tested.</b> There is an installer, but no finished version yet. Installing can't be undone over Wi-Fi, so only use it if you want to help test.</p>
+<!--end-->
+<!--if ready-->
+<p><b>Ready to install.</b> It takes about 10 minutes, over Wi-Fi. Installing can't be undone over Wi-Fi.</p>
+<!--end-->
+<p><a href="install/">Install DeskGlance</a></p>
+</div>
+
+<h2>The designs</h2>
+<p>These are the real programs drawing the screen, running in this page with pretend sessions. After a few seconds, one session needs you.</p>
+<div class="designs">
+{{designs}}
+</div>
+<p><button type="button" id="play" hidden>Pause</button></p>
+<noscript><p>The designs need JavaScript to play.</p></noscript>
+
+<h2>What it does</h2>
+<ul>
+<li>Shows every Claude Code session: what it's working on, and for how long</li>
+<li>Flashes when Claude finishes or needs you. You can make it gentle, or turn it off</li>
+<li>Works with several computers, on Windows, Mac and Linux, over your own Wi-Fi</li>
+<li>Needs no account and no cloud service. Your prompts, code and file names never leave your computer</li>
+</ul>
+
+<h2>More</h2>
+<ul>
+<li><a href="https://github.com/Alex-Braham0/DeskGlance">The project on GitHub</a></li>
+<li><a href="https://github.com/Alex-Braham0/DeskGlance/issues">Report a problem</a></li>
+</ul>
+<p>An independent project, not made, checked or approved by Anthropic or the clock's maker.</p>
+</main>
+<script src="designs.js"></script>
+</html>

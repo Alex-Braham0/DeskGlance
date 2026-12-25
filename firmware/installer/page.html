@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeskGlance installer</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: #222; font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: 20px 16px 48px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 4px; }
+h2 { font-size: 19px; margin: 32px 0 10px; }
+p { margin: 0 0 12px; }
+.note { color: #595959; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.card { position: relative; display: block; border: 1px solid #999; border-radius: 8px; padding: 12px; cursor: pointer; }
+.card input { position: absolute; top: 14px; right: 12px; width: 18px; height: 18px; margin: 0; }
+.card b { display: block; padding-right: 28px; }
+.card span { display: block; font-size: 15px; color: #595959; }
+.card:has(:checked) { border-color: #222; box-shadow: inset 0 0 0 1px #222; background: #f3f3f3; }
+.card:has(:disabled) { border-style: dashed; cursor: default; }
+.card:has(:focus-visible), button:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #1a5fd0; outline-offset: 2px; }
+canvas { display: block; width: 100%; max-width: 240px; aspect-ratio: 1; margin: 0 auto 10px; background: #111; }
+.sum { border: 1px solid #222; border-radius: 8px; padding: 16px; }
+.sum p:first-child { font-size: 19px; font-weight: 600; margin-bottom: 4px; }
+button, select { font: inherit; padding: 9px 16px; border: 1px solid #222; border-radius: 6px; background: #fff; color: #222; }
+button.go { background: #222; color: #fff; }
+button { cursor: pointer; }
+details { margin: 12px 0 16px; }
+summary { cursor: pointer; }
+details > * + * { margin-top: 10px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; font-size: 15px; margin-bottom: 0; }
+dt { color: #595959; } dd { margin: 0; overflow-wrap: anywhere; }
+progress { width: 100%; }
+.sum, .box { margin: 24px 0; }
+.box { border: 1px solid #999; border-radius: 8px; padding: 16px; }
+.box h2 { margin-top: 0; }
+input:not([type]), input[type=password] { font: inherit; padding: 8px; width: 100%; max-width: 300px; }
+[hidden] { display: none !important; }
+</style>
+<main>
+<h1 id="title">Choose what your screen will be</h1>
+<p class="note" id="lead">Asking the screen...</p>
+
+<form class="box" id="wifi" hidden>
+  <h2>Join your Wi-Fi</h2>
+  <p><label>Network <select id="nets"><option value="">Looking...</option></select></label> <button type="button" id="look">Look again</button></p>
+  <p id="typed" hidden><label>Its name <input id="name" maxlength="32"></label></p>
+  <p><label>Password <input id="password" type="password" maxlength="63" autocomplete="off"></label></p>
+  <button>Join</button>
+  <p class="note">Only 2.4 GHz networks work with this screen.</p>
+  <p id="joined" role="status"></p>
+</form>
+
+<div id="choose" hidden>
+  <p id="finding">Fetching the list...</p>
+  <div id="pick" hidden>
+    <h2 id="h1">What should it show?</h2>
+    <div class="cards" id="integrations" role="radiogroup" aria-labelledby="h1"></div>
+    <h2 id="h2">Which look?</h2>
+    <div class="cards" id="designs" role="radiogroup" aria-labelledby="h2"></div>
+    <p class="note" id="nolook"></p>
+    <div class="sum">
+      <p id="what"></p>
+      <p class="note" id="about"></p>
+      <details><summary>Choose another version</summary>
+        <p><label>Version <select id="number"></select></label></p>
+        <p><label><input type="checkbox" id="tests"> Include test versions</label></p>
+        <dl id="facts"></dl>
+      </details>
+      <p id="warn"></p>
+      <button class="go" id="go">Send to the screen</button>
+    </div>
+  </div>
+  <div id="lost" class="box" hidden>
+    <h2 id="losttitle"></h2>
+    <p id="lostwhy"></p>
+    <button id="again">Try again</button> <button id="testers" hidden>Show test versions</button>
+  </div>
+  <details><summary>Install a file by hand</summary>
+    <p><input type="file" id="file" accept=".bin" aria-label="Firmware file"></p>
+    <button id="sendfile">Send to the screen</button>
+    <p class="note">The screen checks it the same way.</p>
+  </details>
+</div>
+
+<div id="work" role="status" hidden><p id="stage"></p><progress id="bar" max="100" value="0"></progress></div>
+
+<div id="confirm" class="box" hidden>
+  <h2>Ready to install</h2>
+  <p id="ready"></p>
+  <p id="risk"></p>
+  <p id="stranger" hidden><label><input type="checkbox" id="anyway"> This file isn't a DeskGlance version for this screen. It may have no page for changing it back, so you could get stuck with it. Install it anyway</label></p>
+  <button class="go" id="install">Install now</button> <button id="cancel">Choose something else</button>
+</div>
+
+<div id="done" class="box" role="status" hidden><p id="end"></p><p id="open" hidden><a href="/">Open the screen's page</a></p></div>
+
+<details id="more" hidden><summary>Backup, and going back</summary>
+  <p><a href="/api/backup" download="screen-backup.bin">Save a backup of the whole screen</a> (4 MB, a minute or so). It has your Wi-Fi password in it, so don't share it. Putting it back needs a cable.</p>
+  <p id="leaving"><button id="leave">Go back to the earlier program</button></p>
+  <p class="note" id="health"></p>
+</details>
+</main>
+<script>
+"use strict";
+// --- The choosing logic
+const parts = n => n.split(".").map(Number);
+const newer = (a, b) => { const p = parts(a), q = parts(b); for (let i = 0; i < 3; i++) if (p[i] !== q[i]) return p[i] - q[i]; return 0; };
+// Every file this screen can run for these choices, newest first
+function fits(list, screen, want, tests) {
+  return list.versions.filter(v => v.state === "ready" || (tests && v.state === "test"))
+    .flatMap(v => v.files.map(f => ({ ...f, number: v.number, test: v.state === "test" })))
+    .filter(f => f.board === screen.board && f.layout === screen.layout && (!want.integration || f.integration === want.integration) && (!want.design || f.design === want.design || f.design === "any"))
+    .sort((a, b) => newer(b.number, a.number));
+}
+// The one to install: the version asked for if it fits these choices, or else the newest that does
+const choose = (list, screen, want, tests) => { const all = fits(list, screen, want, tests); return all.find(f => f.number === want.number) || all[0] || null; };
+const looks = (list, screen, integration, tests) => list.designs.filter(d => fits(list, screen, { integration }, tests).some(f => f.design === d.id));
+// Keeps only what this page understands. Newer lists may have more in them; null means the format itself is newer
+function tidy(list) {
+  if (!list || typeof list !== "object" || !["integrations", "designs", "versions"].every(k => Array.isArray(list[k]))) throw Error("not a list");
+  if (list.format !== 1) return null;
+  const text = (...x) => x.every(s => typeof s === "string" && s), named = x => x && text(x.id, x.name);
+  const integrations = list.integrations.filter(named), designs = list.designs.filter(named), has = (l, id) => l.some(x => x.id === id);
+  return { integrations, designs, versions: list.versions.filter(v => v && /^\d+\.\d+\.\d+$/.test(v.number) && Array.isArray(v.files)).map(v => ({ ...v,
+    files: v.files.filter(f => f && text(f.file) && f.size > 0 && /^[0-9a-f]{64}$/.test(f.sha256) && has(integrations, f.integration) && (f.design === "any" || has(designs, f.design))) })) };
+}
+// ---
+
+const $ = id => document.getElementById(id), wait = s => new Promise(r => setTimeout(r, s * 1000));
+const named = (kind, id) => (LIST[kind].find(x => x.id === id) || {}).name;
+let LIST = null, screen_ = null, want = { integration: "", design: "", number: "" }, busy = false, over = false;
+
+async function ask(path, seconds, options) {  // gives up in time, as a restarting screen never answers
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), seconds * 1000);
+  try { const r = await fetch(path, { cache: "no-cache", ...options, signal: stop.signal }); return { status: r.status, body: await r.text() }; } finally { clearTimeout(t); }
+}
+async function state() { try { const r = await ask("/api/state", 5); return r.status === 200 ? JSON.parse(r.body) : { gone: true }; } catch { return null; } }
+function post(path, body, headers, moved) {
+  return new Promise((done, fail) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", path);
+    for (const h in headers || {}) x.setRequestHeader(h, headers[h]);
+    x.upload.onprogress = e => moved && moved(e.loaded / e.total);
+    x.onerror = () => fail(Error("The connection broke. Check that the screen is on, then try again."));
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.response); } catch {} x.status === 200 ? done(j) : fail(Error(j.message || "The screen refused that.")); };
+    x.send(body);
+  });
+}
+
+function card(kind, item, lines, on, off, press) {
+  const l = document.createElement("label"), i = document.createElement("input"), b = document.createElement("b");
+  l.className = "card"; i.type = "radio"; i.name = kind; i.checked = on; i.disabled = off; i.value = item.id; b.textContent = item.name;
+  i.onchange = () => press(item.id);
+  if (typeof item.preview === "string") l.append(player(item));
+  l.append(i, b, ...lines.filter(Boolean).map(t => { const s = document.createElement("span"); s.textContent = t; return s; }));
+  return l;
+}
+function show() {
+  const s = screen_, tests = $("tests").checked, any = id => !!id && fits(LIST, s, { integration: id }, tests).length > 0;
+  if (!any(want.integration)) want.integration = (LIST.integrations.find(x => any(x.id)) || {}).id || "";
+  $("pick").hidden = !want.integration;
+  $("lost").hidden = !!want.integration;
+  if (!want.integration) {
+    const some = !tests && fits(LIST, s, {}, true).length > 0;
+    lose("Nothing to install yet", some ? "There are only test versions so far. They may not work properly." : "The list has nothing for this screen. You can still install a file by hand.");
+    $("testers").hidden = !some;
+    return;
+  }
+  const focus = document.activeElement, back = focus && focus.name && [focus.name, focus.value];
+  $("integrations").replaceChildren(...LIST.integrations.map(x => card("integrations", x, [x.about, any(x.id) ? x.needs : "Not ready yet"], x.id === want.integration, !any(x.id), id => { want.integration = id; want.number = ""; show(); })));
+  const some = looks(LIST, s, want.integration, tests);
+  if (some.length && !some.some(d => d.id === want.design)) want.design = some[0].id;
+  $("designs").replaceChildren(...some.map(d => card("designs", d, [], d.id === want.design, false, id => { want.design = id; want.number = ""; show(); })));
+  $("nolook").textContent = some.length ? "" : "You choose this on your server, and can change it at any time without installing anything.";
+  if (back) { const e = [...document.querySelectorAll("input")].find(e => e.name === back[0] && e.value === back[1]); if (e) e.focus(); }
+
+  const all = fits(LIST, s, want, tests), f = choose(LIST, s, want, tests), newest = (all.find(a => !a.test) || {}).number;
+  $("number").replaceChildren(...all.map(v => new Option(v.number + (v.test ? " (test)" : v.number === newest ? " (newest)" : ""), v.number, false, v.number === f.number)));
+  $("what").textContent = named("integrations", f.integration) + (f.design === "any" ? "" : " with " + named("designs", f.design));
+  $("about").textContent = `Version ${f.number}${f.test ? ", a test version" : f.number === newest ? ", the newest" : ", an older version"}`;
+  $("facts").replaceChildren(...[["File", f.file], ["Size", Math.round(f.size / 1024) + " KB"], ["For", f.board + " screens"]].flatMap(([a, b]) => { const t = document.createElement("dt"), d = document.createElement("dd"); t.textContent = a; d.textContent = b; return [t, d]; }));
+  $("go").onclick = () => send(() => download(f), f.sha256);
+}
+function lose(title, why) { $("testers").hidden = true; $("pick").hidden = $("finding").hidden = true; $("lost").hidden = false; $("losttitle").textContent = title; $("lostwhy").textContent = why; }
+async function find() {
+  $("finding").hidden = false; $("lost").hidden = $("pick").hidden = true;
+  try {
+    const r = await ask(screen_.list, 15);
+    if (r.status !== 200) throw Error();
+    LIST = tidy(JSON.parse(r.body));
+  } catch { return lose("The list can't be reached", "Check that this phone or computer is online, then try again. You can also install a file you've already downloaded."); }
+  $("finding").hidden = true;
+  if (!LIST) return lose("This installer is too old for the list", "Download the file you want from the project's page, and install it by hand.");
+  show();
+}
+async function download(f) {
+  let r;
+  try { r = await fetch(new URL(f.file, screen_.list), { cache: "no-cache" }); } catch {}
+  if (!r || !r.ok) throw Error("The file couldn't be downloaded. Check that you're online, then try again.");
+  const data = await r.blob().catch(() => null);
+  if (!data || data.size !== f.size) throw Error("The download wasn't complete. Try again.");
+  return data;
+}
+
+function tell(text, part) { $("work").hidden = false; $("stage").textContent = text; $("bar").hidden = part === undefined; $("bar").value = part || 0; }
+async function send(get, sha256) {
+  if (busy) return;
+  busy = true;
+  $("choose").inert = $("more").inert = true;
+  try {
+    tell("Getting the file", 5);
+    const data = await get();
+    if (data.size > screen_.room) throw Error("That file is too big for this screen. Nothing has changed.");
+    await post("/api/firmware", data, sha256 ? { "X-Sha256": sha256 } : {}, n => n < 1 ? tell("Sending it to the screen. Keep this page open", 10 + n * 85) : tell("Checking it", 97)).then(s => { screen_ = s; });
+    $("work").hidden = true;
+  } catch (x) { tell(x.message); }
+  busy = false;
+  view();
+}
+function view() {
+  const s = screen_, f = s.file, factory = s.storage === "factory";
+  $("wifi").hidden = s.online || !!f;
+  $("choose").hidden = !s.canTake || !!f || over;
+  $("choose").inert = $("more").inert = false;
+  $("confirm").hidden = !f || over;
+  $("more").hidden = over;
+  $("leaving").hidden = !s.canLeave;
+  const h = s.health, kb = n => Math.round(n / 1024) + " KB";
+  $("health").textContent = h ? `Memory: ${kb(h.free)} free, ${kb(h.lowest)} at its lowest, largest piece ${kb(h.piece)}. Running for ${h.up} seconds. Last start: ${h.start}.` : "";
+  $("title").textContent = s.canTake ? "Choose what your screen will be" : "This screen can't be changed";
+  $("lead").textContent = !s.canTake ? "Its storage isn't laid out the way this installer expects, so nothing was changed. You can go back to the earlier program below."
+    : (s.rehearsal && factory ? "This is a rehearsal: it does everything except the last step, then goes back to the factory program. " : "") + "You can change this later. Your Wi-Fi stays.";
+  $("warn").textContent = factory ? "Sending it erases the photos the factory program came with. You'll be asked once more before anything else changes." : "You'll be asked once more before it's installed.";
+  if (!f) return;
+  $("ready").textContent = `The screen has the whole file and has checked it${f.version ? ": version " + f.version : ""}.`;
+  $("risk").textContent = s.rehearsal && factory ? "This rehearsal stops here. The storage stays as it is, and the factory program comes back."
+    : factory ? "This replaces the factory program. It can't be undone over Wi-Fi. Don't unplug the screen until it shows something new: losing power in the next few seconds could leave it dark for good." : "The screen will restart into it.";
+  $("install").textContent = s.rehearsal && factory ? "Finish the rehearsal" : "Install now";
+  $("stranger").hidden = f.ours;
+}
+async function restart(path, body, words) {
+  if (busy) return;
+  busy = true;
+  try {
+    await post(path, body);
+    over = true;
+    view();
+    $("wifi").hidden = true;
+    tell(words.during);
+    let s = null, same = 0;
+    for (let i = 0; i < 60; i++) {
+      await wait(3);
+      s = await state();
+      if (s && s.gone) break;
+      if (s && s.phase === "idle" && ++same > 2) break;
+    }
+    $("work").hidden = true; $("done").hidden = false;
+    $("end").textContent = !s ? words.quiet : s.gone ? words.after : "The installer is still running, so nothing was changed. Load this page again to have another go.";
+    $("open").hidden = !s;
+  } catch (x) { tell(x.message); screen_ = await state() || screen_; if (!screen_.gone) view(); }
+  busy = false;
+}
+$("install").onclick = () => {
+  const f = screen_.file, back = screen_.rehearsal && screen_.storage === "factory";
+  if (!$("stranger").hidden && !$("anyway").checked) return tell("Tick the box first if you're sure.");
+  restart("/api/install", f.sha256 + ($("anyway").checked ? "\nanyway" : ""), back
+    ? { during: "Finishing the rehearsal.", after: "The rehearsal is over, and the factory program is back.", quiet: "The rehearsal is over. Look at the screen: the factory program should be back." }
+    : { during: "Installing. Don't unplug the screen.", after: "Done. Your screen is running what you chose.", quiet: "Look at the screen: it shows its address once it's ready." });
+};
+$("cancel").onclick = () => { $("work").hidden = true; screen_.file = null; view(); if (!LIST && screen_.canTake) find(); };
+$("leave").onclick = () => restart("/api/leave", "", { during: "Going back.", after: "The earlier program is back.", quiet: "Look at the screen: the earlier program should be back." });
+
+async function look() {
+  $("nets").replaceChildren(new Option("Looking...", ""));
+  let list = [];
+  try { list = JSON.parse((await ask("/api/wifi", 20)).body); } catch {}
+  $("nets").replaceChildren(...list.map(n => new Option(n.name + (n.open ? " (no password)" : ""), n.name)), new Option("Another network", ""));
+  $("nets").onchange();
+}
+$("nets").onchange = () => $("typed").hidden = $("nets").value !== "";
+$("look").onclick = look;
+$("wifi").onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  busy = true;
+  const say = t => $("joined").textContent = t, name = $("nets").value || $("name").value;
+  try {
+    await post("/api/wifi", name + "\n" + $("password").value);
+    say("Joining. Your phone may lose this page: the screen shows how it went.");
+    for (let i = 0; i < 25; i++) {
+      await wait(2);
+      const s = await state();
+      if (!s || s.gone || s.trying) continue;
+      if (s.online) say(`Joined ${name}. Put your phone back on that network, then open http://${s.address}`);
+      else if (s.problem) say(s.problem + ". Check it and try again.");
+      else continue;
+      break;
+    }
+  } catch (x) { say(x.message); }
+  busy = false;
+};
+
+// The designs' real screen code, one copy each, kept while the cards are redrawn
+const players = {};
+function player(d) {
+  if (players[d.id]) return players[d.id];
+  const c = players[d.id] = document.createElement("canvas"); c.width = c.height = 240; c.setAttribute("aria-hidden", "true");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches, nothing = new Proxy({}, { get: () => () => 0 });
+  fetch(new URL(d.preview, screen_.list)).then(r => r.arrayBuffer()).then(b => WebAssembly.instantiate(b, { wasi_snapshot_preview1: nothing })).then(({ instance }) => {
+    const e = instance.exports; let t = 0;
+    e._initialize(); e.begin(); e.pc(2); e.start(3); e.gentle(1);
+    const draw = ms => { const at = e.frame(ms); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(e.memory.buffer.slice(at, at + 230400)), 240, 240), 0, 0); };
+    for (let i = 0; i < 60; i++) draw(50);
+    if (!still) setInterval(() => { if (document.hidden) return; t += 50; if (t === 5000) e.tell(1, 0, 0); if (t === 14000) { t = 0; e.start(3); } draw(50); }, 50);
+  }).catch(() => c.remove());
+  return c;
+}
+$("number").onchange = () => { want.number = $("number").value; show(); };
+$("testers").onclick = () => { $("tests").checked = true; show(); };
+$("tests").onchange = () => { want.number = ""; show(); };
+$("again").onclick = find;
+$("sendfile").onclick = () => { const f = $("file").files[0]; if (f) send(async () => f, ""); else tell("Choose a file first."); };
+(async () => {
+  while (!(screen_ = await state()) || screen_.gone) { $("lead").textContent = "The screen isn't answering. Trying again..."; await wait(2); }
+  view();
+  if (!screen_.online) look();
+  if (screen_.canTake && !screen_.file) find();
+  setInterval(() => { if (!busy && !over && !document.hidden) state(); }, 20000);  // tells the screen that somebody is still here
+})();
+</script>
+</html>

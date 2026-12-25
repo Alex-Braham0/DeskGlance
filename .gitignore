@@ -1,0 +1,29 @@
+# Private: this screen's own details, other people's pictures, backups. Nothing here is ever published
+local/
+moodboard.*
+secrets*
+*.bin
+
+# Fetched: requirements.txt, firmware/tools/get_libraries.py, tests/README.md
+.venv/
+firmware/libraries/
+firmware/managed_components/
+tests/tools/
+
+# Made by a build, a test or a preview
+.pio/
+.dummy/
+build/
+__pycache__/
+*.wasm
+tests/data/
+sdkconfig.*
+!sdkconfig.defaults*
+!sdkconfig.plain
+firmware/lib/ms_core/src/page.h
+firmware/lib/ms_claude/src/helpers.h
+firmware/device/src/wifi_page.h
+
+# Settings for one computer
+.claude/
+.vscode/
