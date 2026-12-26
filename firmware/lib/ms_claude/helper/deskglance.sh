@@ -217,6 +217,7 @@ connect() {
   name=$(field name) host=$(field host) key=$(field key)
   mkdir -p "$clocks"
   printf 'id=%s\naddress=%s\nhost=%s\nkey=%s\n' "$id" "$address" "$host" "$key" > "$clocks/$id.txt"
+  rm -f "$clocks/$id.bye"
   save_settings || fail "Couldn't change $settings"
   send "$address" /api/v1/event '{"event":"test"}' 8
   echo "Connected to $name. It should say so now."
@@ -225,8 +226,22 @@ connect() {
 }
 disconnect() {
   prepare_settings ""
-  for file in "$clocks"/*.txt; do [ -f "$file" ] && read_clock "$file" && send "$address" /api/v1/disconnect '{}' 3; done
   save_settings || fail "Couldn't change $settings"
+  # Sessions still open keep running this script. It only sends to .txt files, so from here on they send nothing
+  for file in "$clocks"/*.txt; do [ -f "$file" ] && mv -f "$file" "${file%.txt}.bye"; done
+  left=
+  for file in "$clocks"/*.bye; do
+    [ -f "$file" ] || continue
+    read_clock "$file"
+    send "$address" /api/v1/disconnect '{}' 3
+    case $status in 200|401) ;; *) send "$host" /api/v1/disconnect '{}' 4 ;; esac  # by name if its address has changed
+    case $status in 200|401) rm -f "$file" ;; *) left=1 ;; esac  # 401: it had already forgotten this computer
+  done
+  if [ "$left" ]; then  # what's needed to try again stays
+    echo "Claude Code no longer sends anything, but the screen didn't confirm it, so it may still list this computer."
+    echo "Run this again when the screen is on and on this network, or press Disconnect on the screen's page."
+    exit 1
+  fi
   rm -rf "$clocks" "$folder/deskglance.sh" "$folder/machine.txt"
   echo "Disconnected. Claude Code no longer sends anything to your screen."
 }

@@ -10,9 +10,9 @@ $Settings = Join-Path (Split-Path -Parent $Folder) 'settings.json'
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Events = 'UserPromptSubmit', 'PreToolUse', 'PostToolBatch', 'PermissionRequest', 'Stop', 'StopFailure', 'Interrupt', 'SubagentStop', 'SessionEnd'
 
-function Read-Clocks {
+function Read-Clocks([string]$kind = '*.txt') {
   if (-not (Test-Path $Clocks)) { return }
-  foreach ($file in [IO.Directory]::GetFiles($Clocks, '*.txt')) {
+  foreach ($file in [IO.Directory]::GetFiles($Clocks, $kind)) {
     $c = @{ file = $file }
     foreach ($line in [IO.File]::ReadAllLines($file)) { $k, $v = $line -split '=', 2; $c[$k] = $v }
     $c
@@ -204,6 +204,7 @@ function Connect-Clock {
   [void](New-Item -ItemType Directory -Force $Clocks)
   $c.file = Join-Path $Clocks "$Clock.txt"; $c.host = $answer['host']; $c.key = $answer['key']
   Save-Clock $c
+  Remove-Item ([IO.Path]::ChangeExtension($c.file, '.bye')) -ErrorAction SilentlyContinue
   & $save
   [void](Send-All @($c) 'address' '/api/v1/event' '{"event":"test"}' 8000)
   Write-Host "Connected to $($answer['name']). It should say so now."
@@ -212,9 +213,21 @@ function Connect-Clock {
 }
 function Disconnect-Clocks {
   $save = Update-Settings ''
-  $list = @(Read-Clocks)
-  if ($list) { [void](Send-All $list 'address' '/api/v1/disconnect' '{}' 3000) }
   & $save
+  # Sessions still open keep running this script. It only sends to .txt files, so from here on they send nothing
+  foreach ($c in @(Read-Clocks)) { Move-Item -Force $c.file ([IO.Path]::ChangeExtension($c.file, '.bye')) }
+  $left = @(Read-Clocks '*.bye')
+  foreach ($field in 'address', 'host') {  # by name if its address has changed
+    if (-not $left) { break }
+    $left = @(foreach ($r in @(Send-All $left $field '/api/v1/disconnect' '{}' 3000)) {
+      if ($r.status -in 200, 401) { Remove-Item $r.clock.file } else { $r.clock }  # 401: it had already forgotten this computer
+    })
+  }
+  if ($left) {  # what's needed to try again stays
+    Write-Host "Claude Code no longer sends anything, but the screen didn't confirm it, so it may still list this computer."
+    Write-Host "Run this again when the screen is on and on this network, or press Disconnect on the screen's page."
+    exit 1
+  }
   Remove-Item -Recurse -Force $Clocks -ErrorAction SilentlyContinue
   Remove-Item -Force (Join-Path $Folder 'deskglance.ps1'), (Join-Path $Folder 'machine.txt') -ErrorAction SilentlyContinue
   Write-Host 'Disconnected. Claude Code no longer sends anything to your screen.'
