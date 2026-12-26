@@ -1,6 +1,6 @@
 # The installer
 
-A small program, uploaded once on the factory's own update page. It joins the Wi-Fi the factory program knows, offers the versions listed on GitHub, saves the one chosen, and then changes the storage layout. The storage layout before and after is in [the hardware notes](../../docs/HARDWARE.md#flash-layout-reported), and the list it reads in [the website's README](../../site/README.md#the-list). It has never run on a real screen.
+A small program, uploaded once on the factory's own update page. It joins the Wi-Fi the factory program knows, offers the versions listed on GitHub, saves the one chosen, and then changes the storage layout. The storage layout before and after is in [the hardware notes](../../docs/HARDWARE.md#flash-layout-reported), and the list it reads in [the website's README](../../site/README.md#the-list). Its rehearsal has run on a real screen, but the storage change never has.
 
 | Task | Command, from the project folder |
 |---|---|

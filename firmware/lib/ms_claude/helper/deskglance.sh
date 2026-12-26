@@ -70,8 +70,9 @@ EOF
   gave_up=
   for file in "$clocks"/*.disconnecting; do
     [ -f "$file" ] || continue
-    if [ "$(find "$file" -mtime +29 2>/dev/null)" ]; then rm -f "${file:?}" "${file:?}.off"; gave_up=1; continue; fi  # that screen isn't coming back
-    [ "$(find "$file.off" -mmin -1 2>/dev/null)" ] && continue  # asked within the last minute
+    if [ "$(find "$file" -mtime +6 2>/dev/null)" ]; then rm -f "${file:?}" "${file:?}.off"; gave_up=1; continue; fi  # that screen isn't coming back
+    every=60; [ "$(find "$file" -mmin -10 2>/dev/null)" ] && every=1  # minutes. Often at first, as a screen may only be restarting
+    [ "$(find "$file.off" -mmin -$every 2>/dev/null)" ] && continue
     : > "$file.off"
     ask_to_disconnect "$file" 2 &
   done
@@ -297,7 +298,7 @@ disconnect() {
   if ! nobody_left && [ "$action" = remove ]; then gave_up=1; rm -f "${clocks:?}"/*.disconnecting; fi
   if ! nobody_left; then
     echo "Disconnecting. Claude Code no longer sends anything, but the screen can't be reached, so it may still list this computer."
-    echo "It will be told by itself when you next use Claude Code with the screen on. This script then removes itself."
+    echo "It will be told by itself, within about an hour of using Claude Code with the screen on. This script then removes itself."
     echo "To remove it now instead: sh \"$folder/deskglance.sh\" remove"
     return
   fi

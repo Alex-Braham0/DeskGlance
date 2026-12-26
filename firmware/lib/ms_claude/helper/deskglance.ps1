@@ -79,8 +79,10 @@ function Send-Event {
   $now = [DateTime]::UtcNow
   $ask = @(foreach ($c in @(Read-Clocks '*.disconnecting')) {
     $off = "$($c.file).off"
-    if (($now - [IO.File]::GetLastWriteTimeUtc($c.file)).TotalDays -ge 30) { Remove-Item $c.file, $off -ErrorAction SilentlyContinue; $gaveUp = $true }  # that screen isn't coming back
-    elseif (-not (Test-Path $off) -or ($now - [IO.File]::GetLastWriteTimeUtc($off)).TotalSeconds -ge 60) { [IO.File]::WriteAllText($off, ''); $c }  # not more than once a minute
+    $age = $now - [IO.File]::GetLastWriteTimeUtc($c.file)
+    $every = if ($age.TotalMinutes -lt 10) { 1 } else { 60 }  # minutes. Often at first, as a screen may only be restarting
+    if ($age.TotalDays -ge 7) { Remove-Item $c.file, $off -ErrorAction SilentlyContinue; $gaveUp = $true }  # that screen isn't coming back
+    elseif (-not (Test-Path $off) -or ($now - [IO.File]::GetLastWriteTimeUtc($off)).TotalMinutes -ge $every) { [IO.File]::WriteAllText($off, ''); $c }
   })
   if ($ask) { Request-Disconnect $ask 1500 2500 }
   if (-not (Test-Connected)) { [void](Remove-Helper 0 $gaveUp) }
@@ -279,7 +281,7 @@ function Disconnect-Clocks {
   if ($gaveUp) { foreach ($c in @(Read-Clocks '*.disconnecting')) { Remove-Item $c.file } }
   if (Test-Connected) {
     Write-Host "Disconnecting. Claude Code no longer sends anything, but the screen can't be reached, so it may still list this computer."
-    Write-Host 'It will be told by itself when you next use Claude Code with the screen on. This script then removes itself.'
+    Write-Host 'It will be told by itself, within about an hour of using Claude Code with the screen on. This script then removes itself.'
     Write-Host "To remove it now instead: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $Folder 'deskglance.ps1')`" remove"
     return
   }

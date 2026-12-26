@@ -1,6 +1,6 @@
 # Setup and install guide
 
-> **Not released yet.** The steps below work on a simulated chip. They will be checked on a real screen, and photos added, before the first release.
+> **Not released yet.** The steps below work on a simulated chip, and DeskGlance has run on a real screen as a trial. The install itself will be checked on one, and photos added, before the first release.
 
 It takes about 10 minutes, over Wi-Fi, with nothing to open or solder.
 
@@ -100,6 +100,6 @@ Do it from either side. Both end with the computer off the screen's list and the
 | Windows, in PowerShell | `powershell -ExecutionPolicy Bypass -File "$HOME\.claude\deskglance\deskglance.ps1" disconnect` |
 | Mac, Linux | `sh ~/.claude/deskglance/deskglance.sh disconnect` |
 
-- **If the screen is off,** the computer stops sending at once, and tells the screen the next time you use Claude Code with it on. After 30 days it stops trying
+- **If the screen is off,** the computer stops sending at once, and tells the screen within about an hour of using Claude Code with it on. After 7 days it stops trying
 - **To remove it without waiting,** use `remove` in place of `disconnect`. Then press **Disconnect** on the screen's page, or it stays listed there
 - A computer that is only switched off stays connected

@@ -6,14 +6,14 @@
 
 ![Liquid Glass: ready, working, three sessions, needs you, finished](docs/images/liquid-glass.png)
 
-> **Not released yet.** Everything works on a simulated chip, but nothing has run on a real screen, so there is nothing to download. This page describes how it will work.
+> **Not released yet.** DeskGlance has run on a real screen as a trial, but the one-way install hasn't been tried on one yet, so there is nothing to download. This page describes how it will work.
 
 ## What it does
 
 **Claude Code on your desk.** See every session at a glance: what it's working on, and for how long. The whole screen flashes when Claude finishes or needs you, so you can look away while it works.
 
 - Works with several computers and sessions at once
-- Windows, Mac and Linux, over your own Wi-Fi
+- Windows, Mac and Linux, over your own Wi-Fi. Mac and Linux haven't been tried on a real computer yet
 - No account and no cloud service. Your prompts, code and file names never leave your computer
 - Quiet hours, gentle flashing, or none
 

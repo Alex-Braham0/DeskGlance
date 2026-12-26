@@ -281,12 +281,13 @@ def crowd():
     clock = sandbox.Served(lib, id="d00008")
     pc = Computer("Crowd", json.dumps(MINE))
     pc.connect(clock)
-    back = away(pc, "d00008"); pc.disconnect(); back()
+    clock.request(clock.now(), "DELETE", "/api/v1/computers?id=" + json.loads(clock.saved()["computers"])[0]["id"])
+    clock.slow = 1  # so that they are all waiting for an answer together, and all find out that it's over
     line = pc.command()
     pc.command = lambda: line  # they all started before the first one was done
     got = together([lambda: pc.event("PostToolBatch") for _ in range(5)], 5)
     gone = "No such file", "is not recognized", "is not \r\nrecognized", "does not exist"  # one that only starts once the script has removed itself
-    check("at once: all silent", all(out == "" or any(g in out for g in gone) for _, out in got) and sum(out == "" for _, out in got) > 1, got)
+    check("at once: all silent", all(out == "" or any(g in out for g in gone) for _, out in got), got)
     pc.event("Stop") if pc.helper.exists() else None  # had they all met at the lock, the next one does it
     check("at once: settled, with your own settings whole", listed(clock) == 0 and settled(pc) and json.loads(pc.settings.read_text()) == MINE, (pc.files(), pc.settings.read_text()))
 
@@ -298,12 +299,19 @@ def giving_up():
         clock = sandbox.Served(lib, id="d00009")
         pc.connect(clock); away(pc, "d00009"); pc.disconnect()
         f = pc.helper.parent / "clocks/d00009.disconnecting"
-        os.utime(f, (time.time() - 29 * 86400,) * 2)
+        tried = f.with_name(f.name + ".off")
+        def tries(age, since):  # does it ask, this long after disconnecting and since it last asked? In minutes
+            tried.write_text("")
+            os.utime(f, (time.time() - age * 60,) * 2); os.utime(tried, (time.time() - since * 60,) * 2)
+            pc.event("Stop")
+            return time.time() - tried.stat().st_mtime < 60
+        check("in the first 10 minutes it asks every minute", tries(5, 3))
+        check("after that, not for an hour", not tries(20, 30))
+        check("then again", tries(100, 62))
+        check("after 6 days it still tries", tries(6 * 1440, 62) and f.exists())
+        os.utime(f, (time.time() - 8 * 86400,) * 2)
         pc.event("Stop")
-        check("after 29 days it still tries", f.exists())
-        os.utime(f, (time.time() - 31 * 86400,) * 2)
-        pc.event("Stop")
-        check("after 30 days it gives up and takes itself out", json.loads(pc.settings.read_text()) == MINE and pc.files() == ["machine.txt", "settings-before.json"], pc.files())
+        check("after 7 days it gives up and takes itself out", json.loads(pc.settings.read_text()) == MINE and pc.files() == ["machine.txt", "settings-before.json"], pc.files())
         code, out = pc.connect(clock)
         check("connecting later replaces the old entry", code == 0 and listed(clock) == 1, (out, listed(clock)))
     def now():
