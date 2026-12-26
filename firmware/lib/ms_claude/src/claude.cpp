@@ -105,6 +105,11 @@ void Claude::forget(const std::string& computer) {
   names_.erase(computer);
 }
 
+void Claude::left(const std::string& name, Millis now) {
+  left_ = name;
+  leftAt_ = now;
+}
+
 void Claude::test(const std::string& from, Millis now) {
   tested_ = true;
   testAt_ = now;
@@ -212,6 +217,7 @@ const View& Claude::update(Millis now) {
   }
 
   const Session* main = nullptr;  // the one that gets the large part of the screen
+  if (now - leftAt_ >= TEST) left_.clear();
   if (tested_ && now - testAt_ < TEST) {
     view_.scene = Scene::Test;
     view_.title = "Connected";
@@ -231,6 +237,10 @@ const View& Claude::update(Millis now) {
     view_.title = "Needs you";
     view_.detail = oldest->question ? "Has a question for you" : wants(oldest->activity);
     view_.elapsed = now - oldest->since;
+  } else if (!left_.empty()) {  // only news, so never in place of an alert, and without flashing
+    view_.scene = Scene::Left;
+    view_.title = "Disconnected";
+    view_.computer = left_;
   } else if (!sessions_.all().empty()) {
     const std::vector<Session>& all = sessions_.all();
     size_t i = 0;
@@ -266,6 +276,7 @@ void Claude::lay(const Session* main, Millis now) {
     show_.cards.push_back(c);
     return;
   }
+  if (view_.scene == Scene::Left) { show_.title = view_.title; show_.note = left_; return; }
   const std::vector<Session>& all = sessions_.all();
   if (all.empty()) { show_.title = "Ready"; show_.occasion = Show::Occasion::Idle; return; }
   show_.count = std::to_string(all.size()) + (all.size() == 1 ? " session" : " sessions");
@@ -284,7 +295,7 @@ void Claude::lay(const Session* main, Millis now) {
 }
 
 void Claude::describe(JsonObject out) const {
-  static const char* SCENES[] = {"idle", "working", "finished", "needs_you", "error", "test"};
+  static const char* SCENES[] = {"idle", "working", "finished", "needs_you", "error", "test", "left"};
   const View& v = view_;
   out["scene"] = SCENES[int(v.scene)];
   out["title"] = v.title; out["project"] = v.project; out["computer"] = v.computer; out["detail"] = v.detail;

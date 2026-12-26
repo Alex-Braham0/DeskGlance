@@ -33,6 +33,7 @@ class Product {
   // A message from a connected computer. Returns false if it makes no sense.
   virtual bool message(const Computer& from, JsonObjectConst m, Millis now) = 0;
   virtual void forget(const std::string& computer) = 0;           // that computer was disconnected
+  virtual void left(const std::string& name, Millis now) = 0;     // by itself, so say so on the screen
   virtual void test(const std::string& from, Millis now) = 0;     // show a test alert
   virtual void readSettings(JsonObject out) const = 0;
   virtual const char* changeSettings(JsonObjectConst in) = 0;     // nullptr, or what is wrong in plain words

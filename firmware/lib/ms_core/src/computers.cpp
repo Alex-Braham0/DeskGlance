@@ -79,8 +79,10 @@ Computer* Computers::byKey(const std::string& key) {
 bool Computers::remove(const std::string& id) {
   auto it = std::find_if(list_.begin(), list_.end(), [&](const Computer& c) { return c.id == id; });
   if (it == list_.end()) return false;
+  std::vector<Computer> before = list_;
   list_.erase(it);
-  return store();
+  if (!store()) { list_ = before; return false; }  // or it would be back after a restart, though we had said it was gone
+  return true;
 }
 
 }  // namespace ms

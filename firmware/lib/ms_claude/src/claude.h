@@ -6,7 +6,7 @@
 
 namespace ms {
 
-enum class Scene : uint8_t { Idle, Working, Finished, NeedsYou, Error, Test };
+enum class Scene : uint8_t { Idle, Working, Finished, NeedsYou, Error, Test, Left };
 
 // The one thing that matters most right now, for the web page and the tests. The screen itself draws show().
 struct View {
@@ -26,6 +26,7 @@ class Claude : public Product {
   void begin(Platform& p) override;
   bool message(const Computer& from, JsonObjectConst m, Millis now) override;
   void forget(const std::string& computer) override;
+  void left(const std::string& name, Millis now) override;
   void test(const std::string& from, Millis now) override;
   void readSettings(JsonObject out) const override;
   const char* changeSettings(JsonObjectConst in) override;
@@ -51,9 +52,9 @@ class Claude : public Product {
   std::map<std::string, std::string> names_;
   std::vector<Moment> moments_;
   Moment shown_{"", "", 0};       // the one on screen now
-  Millis askedAt_ = 0, testAt_ = 0, tourAt_ = 0;
+  Millis askedAt_ = 0, testAt_ = 0, tourAt_ = 0, leftAt_ = 0;
   bool tested_ = false;
-  std::string testFrom_, tourComputer_, tourId_;
+  std::string testFrom_, tourComputer_, tourId_, left_;  // left_: a computer that has just disconnected itself
   View view_;
   Show show_;
 };

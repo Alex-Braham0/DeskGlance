@@ -1,7 +1,10 @@
 # DeskGlance helper: tells your DeskGlance what Claude Code is doing.
 # Claude Code runs this in the background for each event. It sends only the project's name, the state
 # and the kind of activity. Prompts, replies, commands, file names and paths never leave this computer.
-#   deskglance.ps1 disconnect    stop sending, and remove this from Claude Code
+#   deskglance.ps1 disconnect    stop sending, tell the screen, and remove this from Claude Code
+#   deskglance.ps1 remove        the same, without waiting for a screen that can't be reached
+# Each screen has a file in clocks: <id>.txt while connected, and <id>.disconnecting from "disconnect" until the screen has
+# confirmed it. Until then Claude Code's events are only a reminder to ask again. Nothing about them is sent.
 param([string]$Action = 'event', [string]$Address, [string]$Clock, [string]$Code)
 $ErrorActionPreference = 'Stop'
 $Folder = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -67,11 +70,24 @@ function Send-All($list, [string]$field, [string]$path, [string]$body, [int]$wai
 function Send-Event {
   # The time this program was started is closer to when the event happened than the time now
   $at = [DateTimeOffset]::new([Diagnostics.Process]::GetCurrentProcess().StartTime).ToUnixTimeMilliseconds()
-  $list = @(Read-Clocks)
-  if (-not $list) { return }
   $text = (New-Object IO.StreamReader ([Console]::OpenStandardInput()), $Utf8).ReadToEnd()
   $json = Get-Json
   $e = $json.DeserializeObject($text)
+  try { Send-News $e $at $json } catch {}
+  if ([string]$e['hook_event_name'] -in 'Interrupt', 'SessionEnd') { return }  # Claude Code waits for these two, so do nothing else then
+  $gaveUp = $false
+  $now = [DateTime]::UtcNow
+  $ask = @(foreach ($c in @(Read-Clocks '*.disconnecting')) {
+    $off = "$($c.file).off"
+    if (($now - [IO.File]::GetLastWriteTimeUtc($c.file)).TotalDays -ge 30) { Remove-Item $c.file, $off -ErrorAction SilentlyContinue; $gaveUp = $true }  # that screen isn't coming back
+    elseif (-not (Test-Path $off) -or ($now - [IO.File]::GetLastWriteTimeUtc($off)).TotalSeconds -ge 60) { [IO.File]::WriteAllText($off, ''); $c }  # not more than once a minute
+  })
+  if ($ask) { Request-Disconnect $ask 1500 2500 }
+  if (-not (Test-Connected)) { [void](Remove-Helper 0 $gaveUp) }
+}
+function Send-News($e, $at, $json) {
+  $list = @(Read-Clocks)
+  if (-not $list) { return }
   $tool = [string]$e['tool_name']
   $asks = $tool -in 'AskUserQuestion', 'ExitPlanMode'
   $kind = switch ([string]$e['hook_event_name']) {
@@ -120,15 +136,48 @@ function Send-Event {
   if ($lost -and $kind -notin 'stopped', 'ended') {
     foreach ($r in @(Send-All $lost 'host' '/api/v1/event' $body 3000)) {
       if ($r.status) {
-        try { $r.clock.address = [string]([Net.Dns]::GetHostAddresses(($r.clock.host -split ':')[0]) | Where-Object AddressFamily -eq InterNetwork | Select-Object -First 1) + $(if ($r.clock.host -match ':\d+$') { $Matches[0] }); Save-Clock $r.clock } catch {}
+        try { $r.clock.address = [string]([Net.Dns]::GetHostAddresses(($r.clock.host -split ':')[0]) | Where-Object AddressFamily -eq InterNetwork | Select-Object -First 1) + $(if ($r.clock.host -match ':\d+$') { $Matches[0] }); if (Test-Path $r.clock.file) { Save-Clock $r.clock } } catch {}
         Close-Send $r
       } else { [IO.File]::WriteAllText("$($r.clock.file).off", '') }
     }
   }
 }
 function Close-Send($r) {
-  if ($r.status -eq 401) { Remove-Item $r.clock.file }  # disconnected on the clock's page
+  if ($r.status -eq 401 -and (Test-Path $r.clock.file) -and [IO.File]::ReadAllText($r.clock.file).Contains("key=$($r.clock.key)")) { Remove-Item $r.clock.file }  # disconnected on the clock's page, and not connected again since
   if (Test-Path "$($r.clock.file).off") { Remove-Item "$($r.clock.file).off" }
+}
+
+# --- Disconnecting
+
+# Asks each screen to forget this computer. Done once it answers: 200, or 401 if it already had, as when its first answer was lost
+function Request-Disconnect($list, [int]$wait, [int]$waitByName) {
+  foreach ($field in 'address', 'host') {  # by name if its address has changed
+    if (-not $list) { return }
+    $list = @(foreach ($r in @(Send-All $list $field '/api/v1/disconnect' '{}' $(if ($field -eq 'host') { $waitByName } else { $wait }))) {
+      if ($r.status -in 200, 401) { Remove-Item $r.clock.file, "$($r.clock.file).off" -ErrorAction SilentlyContinue } else { $r.clock }
+    })
+  }
+}
+function Test-Connected { (Test-Path $Clocks) -and ([IO.Directory]::GetFiles($Clocks, '*.txt').Length + [IO.Directory]::GetFiles($Clocks, '*.disconnecting').Length) -gt 0 }
+function Lock-Settings([int]$wait) {  # one at a time, as several events can run at once. Windows removes the file when we stop, however that happens
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  for (;;) {
+    try { return [IO.FileStream]::new((Join-Path $Folder 'busy'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None, 1, [IO.FileOptions]::DeleteOnClose) }
+    catch { if ($clock.ElapsedMilliseconds -ge $wait) { return }; Start-Sleep -Milliseconds 100 }
+  }
+}
+function Remove-Helper([int]$wait, [bool]$gaveUp) {  # with no screen left to talk to, takes itself out of Claude Code and goes
+  $lock = Lock-Settings $wait
+  if (-not $lock) { return $false }
+  try {
+    if (Test-Connected) { return $true }  # connected again in the meantime
+    & (Update-Settings '')
+    # A screen that never answered may still list this computer. With the same number, connecting again would replace that entry
+    if (-not $gaveUp) { Remove-Item -Force (Join-Path $Folder 'machine.txt') -ErrorAction SilentlyContinue }
+    Remove-Item -Recurse -Force $Clocks -ErrorAction SilentlyContinue
+    Remove-Item -Force (Join-Path $Folder 'deskglance.ps1') -ErrorAction SilentlyContinue
+  } finally { $lock.Close() }
+  $true
 }
 
 # --- Changing Claude Code's settings. Works on the text, so everything else in the file stays exactly as it was.
@@ -150,7 +199,7 @@ function Split-Parts([string]$raw) {  # the members of an object, or the items o
 }
 function Split-Member([string]$m) { if ($m -match '(?s)^"((?:[^"\\]|\\.)*)"\s*:\s*(.*)$') { $Matches[1], $Matches[2] } else { throw 'unreadable' } }
 
-# Everything runs in the background, except the goodbye: Claude Code stops background work as it closes.
+# Everything runs in the background, except the end of a session: Claude Code stops background work as it closes.
 function Get-Hook([string]$name, [string]$hook) { if ($name -eq 'SessionEnd') { $hook.Replace('"async": true, ', '') } else { $hook } }
 
 function Edit-Settings([string]$raw, [string]$hook) {  # an empty $hook removes ours
@@ -189,6 +238,9 @@ function Update-Settings([string]$hook) {
 }
 
 function Connect-Clock {
+  $lock = Lock-Settings 5000  # let go when this program ends
+  if (-not $lock) { throw 'Another change is still going on. Try again in a minute.' }
+  if (-not (Test-Path $MyInvocation.ScriptName)) { throw 'An earlier disconnect was just finishing. Run the line again.' }
   $script = ($MyInvocation.ScriptName -replace '\\', '/')
   $command = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \`"$script\`""
   $save = Update-Settings "{ `"hooks`": [{ `"type`": `"command`", `"command`": `"$command`", `"async`": true, `"timeout`": 10 }] }"  # check before using up the code
@@ -204,7 +256,8 @@ function Connect-Clock {
   [void](New-Item -ItemType Directory -Force $Clocks)
   $c.file = Join-Path $Clocks "$Clock.txt"; $c.host = $answer['host']; $c.key = $answer['key']
   Save-Clock $c
-  Remove-Item ([IO.Path]::ChangeExtension($c.file, '.bye')) -ErrorAction SilentlyContinue
+  $old = [IO.Path]::ChangeExtension($c.file, '.disconnecting')
+  Remove-Item $old, "$old.off" -ErrorAction SilentlyContinue
   & $save
   [void](Send-All @($c) 'address' '/api/v1/event' '{"event":"test"}' 8000)
   Write-Host "Connected to $($answer['name']). It should say so now."
@@ -212,27 +265,29 @@ function Connect-Clock {
   Write-Host "To undo: powershell -ExecutionPolicy Bypass -File `"$($MyInvocation.ScriptName)`" disconnect"
 }
 function Disconnect-Clocks {
-  $save = Update-Settings ''
-  & $save
-  # Sessions still open keep running this script. It only sends to .txt files, so from here on they send nothing
-  foreach ($c in @(Read-Clocks)) { Move-Item -Force $c.file ([IO.Path]::ChangeExtension($c.file, '.bye')) }
-  $left = @(Read-Clocks '*.bye')
-  foreach ($field in 'address', 'host') {  # by name if its address has changed
-    if (-not $left) { break }
-    $left = @(foreach ($r in @(Send-All $left $field '/api/v1/disconnect' '{}' 3000)) {
-      if ($r.status -in 200, 401) { Remove-Item $r.clock.file } else { $r.clock }  # 401: it had already forgotten this computer
-    })
+  [void](Update-Settings '')  # find out now if they can't be changed
+  # From here on nothing about Claude Code is sent, though sessions still open keep running this script
+  foreach ($c in @(Read-Clocks)) {
+    Remove-Item "$($c.file).off" -ErrorAction SilentlyContinue
+    $file = [IO.Path]::ChangeExtension($c.file, '.disconnecting')
+    Move-Item -Force $c.file $file
+    [IO.File]::SetLastWriteTimeUtc($file, [DateTime]::UtcNow)  # its age says when to give up
   }
-  if ($left) {  # what's needed to try again stays
-    Write-Host "Claude Code no longer sends anything, but the screen didn't confirm it, so it may still list this computer."
-    Write-Host "Run this again when the screen is on and on this network, or press Disconnect on the screen's page."
-    exit 1
+  $list = @(Read-Clocks '*.disconnecting')
+  if ($list) { Request-Disconnect $list 3000 3000 }
+  $gaveUp = $Action -eq 'remove' -and (Test-Connected)
+  if ($gaveUp) { foreach ($c in @(Read-Clocks '*.disconnecting')) { Remove-Item $c.file } }
+  if (Test-Connected) {
+    Write-Host "Disconnecting. Claude Code no longer sends anything, but the screen can't be reached, so it may still list this computer."
+    Write-Host 'It will be told by itself when you next use Claude Code with the screen on. This script then removes itself.'
+    Write-Host "To remove it now instead: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $Folder 'deskglance.ps1')`" remove"
+    return
   }
-  Remove-Item -Recurse -Force $Clocks -ErrorAction SilentlyContinue
-  Remove-Item -Force (Join-Path $Folder 'deskglance.ps1'), (Join-Path $Folder 'machine.txt') -ErrorAction SilentlyContinue
-  Write-Host 'Disconnected. Claude Code no longer sends anything to your screen.'
+  if (-not (Remove-Helper 5000 $gaveUp)) { throw 'Something else is changing the settings. Try again in a minute.' }
+  if ($gaveUp) { Write-Host "Removed, but the screen doesn't know. Press Disconnect on its page if it still lists this computer." }
+  else { Write-Host 'Disconnected. The screen has confirmed it, and Claude Code no longer sends anything to it.' }
 }
 
 if ($Action -eq 'event') { try { Send-Event } catch {}; exit 0 }  # never bother Claude Code with our problems
-try { if ($Action -eq 'connect') { Connect-Clock } elseif ($Action -eq 'disconnect') { Disconnect-Clocks } else { throw "Unknown: $Action" } }
+try { if ($Action -eq 'connect') { Connect-Clock } elseif ($Action -in 'disconnect', 'remove') { Disconnect-Clocks } else { throw "Unknown: $Action" } }
 catch { Write-Host "Not done: $($_.Exception.Message)"; exit 1 }

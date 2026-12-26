@@ -116,6 +116,7 @@ class Served(Clock):
                 status, out, kind = outer.request(outer.now(), self.command, self.path, body, get("Authorization"), get("Host") or "-", get("Origin"))
                 outer.heard.append((time.time(), self.path, body))
                 outer.keep()
+                if outer.mute: return self.connection.close()
                 self.send_response(status)
                 if status == 401 and not get("Authorization").startswith("Bearer"):
                     self.send_header("WWW-Authenticate", 'Basic realm="DeskGlance"')
@@ -135,7 +136,8 @@ class Served(Clock):
         self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)  # this PC only
         self.server.daemon_threads = True
         self.server.handle_error = lambda *_: None  # a sender hanging up early is normal
-        self.started, self.heard, self.screens, self.running, self.full = time.monotonic(), [], [], True, False  # full: pretend it can save nothing
+        self.started, self.heard, self.screens, self.running = time.monotonic(), [], [], True
+        self.full = self.mute = False  # full: pretend it can save nothing. mute: it hears and does everything, but its answers get lost
         super().__init__(lib, id, f"127.0.0.1:{self.server.server_address[1]}", self.kept, look)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         threading.Thread(target=self.run, daemon=True).start()

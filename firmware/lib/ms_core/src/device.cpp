@@ -80,7 +80,10 @@ Response Device::handle(const Request& r, Millis now) {
   if (r.method == "POST" && r.path == "/api/v1/code") return code(now);
   if (r.method == "POST" && r.path == "/api/v1/test") { product_.test(name_, now); return status(now); }
   if (r.method == "DELETE" && r.path == "/api/v1/computers") {
-    if (!computers_.remove(r.argument)) return fail(404, "unknown", "That computer isn't connected.");
+    bool known = false;
+    for (const Computer& c : computers_.all()) known |= c.id == r.argument;
+    if (!known) return fail(404, "unknown", "That computer isn't connected.");
+    if (!computers_.remove(r.argument)) return fail(500, "storage", "The screen couldn't save that.");
     product_.forget(r.argument);
     return status(now);
   }
@@ -214,9 +217,12 @@ Response Device::fromComputer(const Request& r, Millis now) {
   Computer* c = starts(r.authorization, "Bearer ") ? computers_.byKey(r.authorization.substr(7)) : nullptr;
   if (!c) return fail(401, "not_connected", "This computer isn't connected to the screen.");
   if (r.path == "/api/v1/disconnect") {
-    std::string id = c->id;
+    // The computer asks until it gets an answer. 200 confirms it, once it is saved. If that answer is lost it asks again, and the
+    // 401 above confirms it just as well: its key is unknown. So neither side ever has to confirm a confirmation
+    std::string id = c->id, name = c->name;
     if (!computers_.remove(id)) return fail(500, "storage", "The screen couldn't save that.");
     product_.forget(id);
+    product_.left(name, now);
   } else {
     JsonDocument in;
     if (deserializeJson(in, r.body) || !in.is<JsonObject>() || !product_.message(*c, in.as<JsonObjectConst>(), now))

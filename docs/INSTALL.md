@@ -89,9 +89,17 @@ You never need the installer again.
 
 ## Disconnect a computer
 
-Press **Disconnect** beside it on the screen's page. To remove the script and its settings from the computer as well, run this on it:
+Do it from either side. Both end with the computer off the screen's list and the script gone from the computer.
+
+**On the screen's page:** press **Disconnect** beside the computer. Its script removes itself the next time you use Claude Code there.
+
+**On the computer:** run this.
 
 | Computer | Command |
 |---|---|
 | Windows, in PowerShell | `powershell -ExecutionPolicy Bypass -File "$HOME\.claude\deskglance\deskglance.ps1" disconnect` |
 | Mac, Linux | `sh ~/.claude/deskglance/deskglance.sh disconnect` |
+
+- **If the screen is off,** the computer stops sending at once, and tells the screen the next time you use Claude Code with it on. After 30 days it stops trying
+- **To remove it without waiting,** use `remove` in place of `disconnect`. Then press **Disconnect** on the screen's page, or it stays listed there
+- A computer that is only switched off stays connected

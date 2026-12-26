@@ -423,22 +423,46 @@ def refusals():
     for what, status, ask in (("an unknown page", 404, ("GET", "/nothing")), ("a page asked for the wrong way", 404, ("POST", "/")), ("removing a computer that isn't there", 404, ("DELETE", "/api/v1/computers?id=nobody")),
                               ("a helper for an unknown system", 404, ("GET", f"/connect/{code}.exe")), ("a helper with no kind", 404, ("GET", f"/connect/{code}")),
                               ("settings that aren't settings", 400, ("POST", "/api/v1/settings", b"[1]")), ("broken settings", 400, ("POST", "/api/v1/settings", b"{")), ("a broken pairing", 400, ("POST", "/api/v1/pair", b"{")),
-                              ("a goodbye from a stranger", 401, ("POST", "/api/v1/disconnect", b"{}"))):
+                              ("a stranger asking to disconnect", 401, ("POST", "/api/v1/disconnect", b"{}"))):
         got = r(*ask)
         check(f"{what} is refused in words", got[0] == status and json.loads(got[1])["message"], got)
     check("another website can't connect a computer", r("POST", "/api/v1/pair", {"code": code, "machine": "x"}, origin="http://evil.example")[0] == 403)
     check("nor its own page's address, as only programs do that", r("POST", "/api/v1/pair", {"code": code, "machine": "x"}, origin="http://" + d.c.address)[0] == 403)
-    check("nor send a computer's goodbye", r("POST", "/api/v1/disconnect", b"{}", bearer, origin="http://evil.example")[0] == 403)
+    check("nor disconnect one", r("POST", "/api/v1/disconnect", b"{}", bearer, origin="http://evil.example")[0] == 403)
     for kind in ("ps1", "sh"):
         check(f"an old {kind} line explains itself", b"expired or was already used" in r("GET", f"/connect/AAAAAA.{kind}")[1])
     check("a code may be typed with a dash", d.post("/api/v1/pair", {"code": code[:3] + "-" + code[3:], "computer": "Dash", "machine": "m3"})[0] == 200)
     for value, status in ((4, 400), (5, 200), (100, 200), (101, 400), ("50", 400)):
         check(f"brightness {value!r}", d.post("/api/v1/settings", {"brightness": value})[0] == status)
     d.send("prompt")
-    check("a computer's goodbye removes it and its sessions", r("POST", "/api/v1/disconnect", b"{}", bearer)[0] == 200 and d.see()["scene"] == "idle" and d.send("prompt") == 401
+    d.c.set(storage_full=True)
+    check("a removal that can't be saved isn't confirmed, and changes nothing", r("POST", "/api/v1/disconnect", b"{}", bearer)[0] == 500 and d.send("prompt") == 200)
+    mine = next(c["id"] for c in json.loads(r("GET", "/api/v1/status")[1])["computers"] if c["name"] == "Laptop")
+    check("nor on the page", r("DELETE", "/api/v1/computers?id=" + mine)[0] == 500 and d.send("prompt") == 200)
+    d.c.set(storage_full=False)
+    check("a computer that disconnects is removed, with its sessions", r("POST", "/api/v1/disconnect", b"{}", bearer)[0] == 200 and d.see()["count"] == 0 and d.send("prompt") == 401
           and [c["name"] for c in json.loads(r("GET", "/api/v1/status")[1])["computers"]] == ["Dash"])
+    check("asking again, as if the confirmation got lost, is confirmed by a 401 with our ID", (lambda got: got[0] == 401 and json.loads(got[1])["clock"] == "a00001")(r("POST", "/api/v1/disconnect", b"{}", bearer)))
     after = Desk(saved=d.c.saved())
     check("also after a restart", [c["name"] for c in json.loads(after.c.request(0, "GET", "/api/v1/status")[1])["computers"]] == ["Dash"])
+
+
+def leaving():
+    """A computer that disconnects itself is mentioned on the screen, briefly and quietly."""
+    d = Desk()
+    d.keys["two"] = d.connect("Studio PC", "m2")
+    d.keys["three"] = d.connect("Spare", "m3")
+    leave = lambda pc: d.post("/api/v1/disconnect", authorization="Bearer " + d.keys[pc])[0]
+    d.send("prompt")
+    leave("two")
+    v = d.see()
+    check("it says who disconnected", (v["scene"], v["title"], v["computer"], v["flash"]) == ("left", "Disconnected", "Studio PC", 0) and not flashes(d), v)
+    check("then goes back to what was there", d.wait(5000)["scene"] == "working", d.see())
+    d.send("approval")
+    leave("three")
+    check("it never hides something that needs you", d.see()["scene"] == "needs_you")
+    d.wait(6000); d.send("batch_done")
+    check("nor comes up late", d.see()["scene"] == "working", d.see())
 
 
 def damaged():
@@ -485,4 +509,4 @@ def nonsense():
 
 
 if __name__ == "__main__":
-    run(life_of_a_turn, clearing, testing, needing_you, several, together, out_of_order, helpers, how_many, flashing, forgetting, connecting, whole, safety, words, crowded, refusals, damaged, nonsense)
+    run(life_of_a_turn, clearing, testing, needing_you, several, together, out_of_order, helpers, how_many, flashing, forgetting, connecting, whole, safety, words, crowded, refusals, leaving, damaged, nonsense)

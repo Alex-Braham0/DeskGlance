@@ -21,7 +21,7 @@ class Computers {
   // Uses up the code. The same machine connecting again replaces its old entry. nullptr when full or not saved.
   const Computer* add(const std::string& name, const std::string& machine);
   Computer* byKey(const std::string& key);
-  bool remove(const std::string& id);
+  bool remove(const std::string& id);  // false when unknown or not saved, and then nothing has changed
   const std::vector<Computer>& all() const { return list_; }
 
  private:

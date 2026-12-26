@@ -61,9 +61,13 @@ class Computer:
         env = {"CLAUDE_PROJECT_DIR": folder or "/x/" + project} if folder != "" else {}  # "": Claude Code didn't say, so the event's own folder counts
         return self.shell(line, json.dumps(e, ensure_ascii=False).encode(), **env, **({"HOME": home} if home else {}))
 
-    def disconnect(self):
+    def disconnect(self, how="disconnect"):
         f = str(self.helper) if KIND == "ps1" else self.helper.as_posix()
-        return self.shell(f'powershell -NoProfile -ExecutionPolicy Bypass -File "{f}" disconnect' if KIND == "ps1" else f'sh "{f}" disconnect')
+        return self.shell(f'powershell -NoProfile -ExecutionPolicy Bypass -File "{f}" {how}' if KIND == "ps1" else f'sh "{f}" {how}')
+
+    def files(self):
+        """What the helper has left behind."""
+        return sorted(f.relative_to(self.helper.parent).as_posix() for f in self.helper.parent.rglob("*") if f.is_file())
 
 
 def together(jobs, at_once=4):
@@ -221,29 +225,104 @@ def away(pc, name="d00001"):
     lines = dict(l.split("=", 1) for l in good.strip().split("\n"))
     f.write_text(good.replace(f"address={lines['address']}", "address=127.0.0.1:9").replace(f"host={lines['host']}", "host=localhost:9"), newline="")
     def back():
-        for g in f.parent.glob(f"{name}.*"): g.write_text(good, newline="")
+        for g in f.parent.glob(f"{name}.*"): g.unlink() if g.suffix == ".off" else g.write_text(good, newline="")
     return back
 
 
+def settled(pc):
+    """Taken out of Claude Code, with nothing left but the copy of the old settings."""
+    return OURS not in pc.settings.read_text(encoding="utf-8") and pc.files() == ["settings-before.json"]
+
+
+MINE = {"model": "opus", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}}
+
+
 def unreachable():
-    """Disconnecting while the screen can't be reached, then once it can."""
+    """Disconnecting while the screen is off or elsewhere. It hears of it by itself once it is back."""
     clock = sandbox.Served(lib, id="d00001")
-    pc = Computer("Away", '{"model": "opus"}')
+    pc = Computer("Away", json.dumps(MINE))
     pc.connect(clock); check("connected", listed(clock) == 1)
-    hook = pc.command()
     back = away(pc)
     code, out = pc.disconnect()
-    check("it doesn't claim the screen knows", code != 0 and "didn't confirm" in out and "Disconnected." not in out, (code, out))
-    check("Claude Code's settings are back all the same", json.loads(pc.settings.read_text()) == {"model": "opus"}, pc.settings.read_text())
-    check("what's needed to try again is kept", pc.helper.exists())
-    if pc.helper.exists():
-        back(); n = len(clock.heard)
-        line = hook if KIND == "sh" else hook.replace("powershell.exe", "powershell", 1)
-        pc.shell(line, json.dumps({"hook_event_name": "Stop", "session_id": "s", "prompt_id": "t", "cwd": "/x/y"}).encode())
-        check("a session still open sends nothing more", len(clock.heard) == n, clock.heard[n:])
+    check("it says the screen doesn't know yet", code == 0 and "Disconnecting." in out and "can't be reached" in out and "Disconnected." not in out, (code, out))
+    n = len(clock.heard)
+    code, out = pc.event("Stop")
+    check("still away: silent, and it goes on waiting", code == 0 and out == "" and "clocks/d00001.disconnecting" in pc.files() and OURS in pc.settings.read_text(), (code, out, pc.files()))
+    pc.event("Stop")
+    check("it doesn't ask again within a minute", TIMED.took < 4, TIMED.took)
+    back()
+    pc.event("SessionEnd")
+    check("nor while Claude Code is waiting for it", len(clock.heard) == n and listed(clock) == 1, clock.heard[n:])
+    code, out = pc.event("PreToolUse", tool_name="Read")
+    check("the next event delivers it", code == 0 and out == "" and listed(clock) == 0, (code, out))
+    check("without a word about what Claude Code was doing", [(p, b) for _, p, b in clock.heard[n:]] == [("/api/v1/disconnect", b"{}")], clock.heard[n:])
+    time.sleep(0.2)
+    check("the screen says who disconnected", any(k[0] == "left" for _, k in clock.screens), clock.screens)
+    check("then it takes itself out, and nothing else", settled(pc) and json.loads(pc.settings.read_text()) == MINE, (pc.files(), pc.settings.read_text()))
+
+
+def lost():
+    """The screen heard it, but its confirmation got lost. And a screen that couldn't save it."""
+    def one(name, id, trouble, still):
+        clock = sandbox.Served(lib, id=id)
+        pc = Computer(name, json.dumps(MINE))
+        pc.connect(clock)
+        setattr(clock, trouble, True); time.sleep(0.1)
         code, out = pc.disconnect()
-        check("running it again finishes the job", code == 0 and "Disconnected." in out and listed(clock) == 0, (code, out, listed(clock)))
-        check("and leaves only the copy of the old settings", [f.name for f in pc.helper.parent.iterdir()] == ["settings-before.json"], list(pc.helper.parent.iterdir()))
+        check(f"{name}: not taken for confirmed", "Disconnecting." in out and f"clocks/{id}.disconnecting" in pc.files() and listed(clock) == still, (code, out, pc.files(), listed(clock)))
+        setattr(clock, trouble, False); time.sleep(0.1)
+        pc.event("Stop")
+        check(f"{name}: asking again settles it", listed(clock) == 0 and settled(pc) and json.loads(pc.settings.read_text()) == MINE, (listed(clock), pc.files()))
+    together([lambda: one("Lost answer", "d00006", "mute", 0), lambda: one("Full storage", "d00007", "full", 1)])
+
+
+def crowd():
+    """Several events at once, which is normal in Claude Code. Only one may change the settings."""
+    clock = sandbox.Served(lib, id="d00008")
+    pc = Computer("Crowd", json.dumps(MINE))
+    pc.connect(clock)
+    back = away(pc, "d00008"); pc.disconnect(); back()
+    line = pc.command()
+    pc.command = lambda: line  # they all started before the first one was done
+    got = together([lambda: pc.event("PostToolBatch") for _ in range(5)], 5)
+    gone = "No such file", "is not recognized", "is not \r\nrecognized", "does not exist"  # one that only starts once the script has removed itself
+    check("at once: all silent", all(out == "" or any(g in out for g in gone) for _, out in got) and sum(out == "" for _, out in got) > 1, got)
+    pc.event("Stop") if pc.helper.exists() else None  # had they all met at the lock, the next one does it
+    check("at once: settled, with your own settings whole", listed(clock) == 0 and settled(pc) and json.loads(pc.settings.read_text()) == MINE, (pc.files(), pc.settings.read_text()))
+
+
+def giving_up():
+    """A screen that never comes back, and someone who won't wait for it."""
+    def old():
+        pc = Computer("Old", json.dumps(MINE))
+        clock = sandbox.Served(lib, id="d00009")
+        pc.connect(clock); away(pc, "d00009"); pc.disconnect()
+        f = pc.helper.parent / "clocks/d00009.disconnecting"
+        os.utime(f, (time.time() - 29 * 86400,) * 2)
+        pc.event("Stop")
+        check("after 29 days it still tries", f.exists())
+        os.utime(f, (time.time() - 31 * 86400,) * 2)
+        pc.event("Stop")
+        check("after 30 days it gives up and takes itself out", json.loads(pc.settings.read_text()) == MINE and pc.files() == ["machine.txt", "settings-before.json"], pc.files())
+        code, out = pc.connect(clock)
+        check("connecting later replaces the old entry", code == 0 and listed(clock) == 1, (out, listed(clock)))
+    def now():
+        pc = Computer("Now", json.dumps(MINE))
+        clock = sandbox.Served(lib, id="d00010")
+        pc.connect(clock); away(pc, "d00010")
+        code, out = pc.disconnect("remove")
+        check("removing it at once says the screen doesn't know", code == 0 and "doesn't know" in out and json.loads(pc.settings.read_text()) == MINE and not pc.helper.exists(), (code, out, pc.files()))
+    together([old, now])
+
+
+def on_the_page():
+    """Disconnected on the screen's page: the computer finds out with its next event, and tidies up."""
+    clock = sandbox.Served(lib, id="d00011")
+    pc = Computer("Page", json.dumps(MINE))
+    pc.connect(clock)
+    clock.request(clock.now(), "DELETE", "/api/v1/computers?id=" + json.loads(clock.saved()["computers"])[0]["id"])
+    code, out = pc.event("Stop")
+    check("removed on the page: the script takes itself out", code == 0 and out == "" and settled(pc) and json.loads(pc.settings.read_text()) == MINE, (out, pc.files()))
 
 
 def again():
@@ -251,9 +330,11 @@ def again():
     pc = Computer("Again")
     pc.connect(clock); away(pc, "d00003"); pc.disconnect()
     code, out = pc.connect(clock)
-    check("connecting again doesn't list it twice", code == 0 and listed(clock) == 1, (out, listed(clock)))
+    check("connecting again cancels it, and doesn't list it twice", code == 0 and listed(clock) == 1 and "clocks/d00003.disconnecting" not in pc.files(), (out, listed(clock), pc.files()))
+    pc.event("Stop")
+    check("and events arrive", last(clock)["event"] == "finished" and listed(clock) == 1)
     code, out = pc.disconnect()
-    check("then a normal goodbye works", code == 0 and listed(clock) == 0 and not (pc.helper.parent / "clocks").exists(), (code, out))
+    check("then disconnecting normally works", code == 0 and "Disconnected." in out and listed(clock) == 0 and settled(pc), (code, out, pc.files()))
 
 
 def others():
@@ -273,7 +354,7 @@ def others():
     pc = Computer("Two")
     pc.connect(clock); pc.connect(second); away(pc, "d00005")
     code, out = pc.disconnect()
-    check("one of two unreachable: the other still forgets", code != 0 and listed(clock) == 0 and listed(second) == 1, (code, out))
+    check("one of two unreachable: the other still forgets", "Disconnecting." in out and listed(clock) == 0 and listed(second) == 1, (code, out))
     check("and only that one is left to do", [f.stem for f in (pc.helper.parent / "clocks").glob("*.*")] == ["d00005"] if (pc.helper.parent / "clocks").exists() else False)
 
 
@@ -281,7 +362,7 @@ def side_by_side():
     def one(story):
         try: story()
         except Exception as e: check(f"{story.__name__} ran to the end", False, repr(e))
-    together([lambda s=s: one(s) for s in (there_and_back, news, two_clocks, awkward, unreachable, again, others)])
+    together([lambda s=s: one(s) for s in (there_and_back, news, two_clocks, awkward, unreachable, lost, crowd, giving_up, on_the_page, again, others)])
 
 
 try:

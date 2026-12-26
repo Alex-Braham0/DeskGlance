@@ -2,7 +2,10 @@
 # DeskGlance helper: tells your DeskGlance what Claude Code is doing.
 # Claude Code runs this in the background for each event. It sends only the project's name, the state
 # and the kind of activity. Prompts, replies, commands, file names and paths never leave this computer.
-#   deskglance.sh disconnect    stop sending, and remove this from Claude Code
+#   deskglance.sh disconnect    stop sending, tell the screen, and remove this from Claude Code
+#   deskglance.sh remove        the same, without waiting for a screen that can't be reached
+# Each screen has a file in clocks: <id>.txt while connected, and <id>.disconnecting from "disconnect" until the screen has
+# confirmed it. Until then Claude Code's events are only a reminder to ask again. Nothing about them is sent.
 umask 077
 action=${1:-event}
 folder=$(cd "$(dirname "$0")" && pwd)
@@ -59,15 +62,29 @@ pick_fields() {
 }
 
 send_event() {
+  fields=$(pick_fields)
+  { read -r event; read -r session; read -r turn; read -r agent; read -r tool; read -r error; read -r cwd; read -r tasks; } <<EOF
+$fields
+EOF
+  case $event in Interrupt|SessionEnd) send_news; return ;; esac  # Claude Code waits for these two, so do nothing else then
+  gave_up=
+  for file in "$clocks"/*.disconnecting; do
+    [ -f "$file" ] || continue
+    if [ "$(find "$file" -mtime +29 2>/dev/null)" ]; then rm -f "${file:?}" "${file:?}.off"; gave_up=1; continue; fi  # that screen isn't coming back
+    [ "$(find "$file.off" -mmin -1 2>/dev/null)" ] && continue  # asked within the last minute
+    : > "$file.off"
+    ask_to_disconnect "$file" 2 &
+  done
+  send_news
+  wait
+  nobody_left && clean_up 0
+}
+send_news() {
   # Milliseconds. The date command on a Mac only does whole seconds
   at=$(date +%s%3N)
   case $at in *[!0-9]*) at=$(perl -MTime::HiRes=time -e 'printf "%d", time * 1000' 2>/dev/null) || at=$(date +%s)000 ;; esac
   set -- "$clocks"/*.txt
   [ -f "$1" ] || return
-  fields=$(pick_fields)
-  { read -r event; read -r session; read -r turn; read -r agent; read -r tool; read -r error; read -r cwd; read -r tasks; } <<EOF
-$fields
-EOF
   asks=
   case $tool in AskUserQuestion|ExitPlanMode) asks=1 ;; esac
   case $event in
@@ -123,15 +140,54 @@ deliver() {
     if [ "$status" != 000 ]; then
       new=$(printf 'header = "Authorization: Bearer %s"\n' "$key" | curl -sS --noproxy '*' -m 4 -K - -d '{}' -o /dev/null -w '%{remote_ip}' "http://$host/api/v1/nothing" 2>/dev/null)
       case $host in *:*) port=:${host##*:} ;; *) port= ;; esac
+      [ -f "$1" ] || return  # disconnected in the meantime
       case $new in *.*.*.*) printf 'id=%s\naddress=%s\nhost=%s\nkey=%s\n' "$id" "$new$port" "$host" "$key" > "$1.new" && mv "$1.new" "$1" ;; esac
     fi
   fi
   case $status in
     000) : > "$1.off" ;;
-    401) rm -f "$1" "$1.off" ;;  # disconnected on the clock's page
+    401) grep -q "^key=$key\$" "$1" && rm -f "${1:?}" "${1:?}.off" ;;  # disconnected on the clock's page, and not connected again since
     *) [ -f "$1.off" ] && rm -f "$1.off" ;;
   esac
   return 0
+}
+
+# --- Disconnecting
+
+# Asks the screen to forget this computer. Done once it answers: 200, or 401 if it already had, as when its first answer was lost
+ask_to_disconnect() {  # $2: how many seconds to wait
+  read_clock "$1"
+  send "$address" /api/v1/disconnect '{}' "$2"
+  case $status in 200|401) ;; *) send "$host" /api/v1/disconnect '{}' 4 ;; esac  # by name if its address has changed
+  case $status in 200|401) rm -f "${1:?}" "${1:?}.off" ;; esac
+}
+nobody_left() {
+  for file in "$clocks"/*.txt "$clocks"/*.disconnecting; do [ -f "$file" ] && return 1; done
+  return 0
+}
+lock() {  # one at a time, waiting $1 seconds. Several events can run at once
+  tries=0
+  until mkdir "$folder/busy" 2>/dev/null; do
+    [ "$(find "$folder/busy" -prune -mmin +1 2>/dev/null)" ] && rmdir "$folder/busy" 2>/dev/null && continue  # left by one that was stopped
+    [ $tries -ge "$1" ] && return 1
+    tries=$((tries + 1)); sleep 1
+  done
+}
+clean_up() {  # with no screen left to talk to, takes itself out of Claude Code and goes
+  lock "$1" || return 1
+  (
+    nobody_left || exit 0  # connected again in the meantime
+    prepare_settings ""
+    save_settings || fail "Couldn't change $settings"
+    # A screen that never answered may still list this computer. With the same number, connecting again would replace that entry
+    [ "$gave_up" ] || rm -f "${folder:?}/machine.txt"
+    rm -f "${clocks:?}"/*.off
+    rmdir "$clocks" 2>/dev/null
+    rm -f "${folder:?}/deskglance.sh"
+  )
+  result=$?
+  rmdir "$folder/busy"
+  return $result
 }
 
 # --- Changing Claude Code's settings. Works on the text, so everything else in the file stays exactly as it was.
@@ -157,7 +213,7 @@ edit_settings() {  # the new text for the settings. An empty hook removes ours
     function key(m) { if (!match(m, /^"([^"\\]|\\.)*"[ \t\r\n]*:/)) { bad = 1; return "" } match(m, /^"([^"\\]|\\.)*"/); return substr(m, 2, RLENGTH - 2) }
     function val(m) { sub(/^"([^"\\]|\\.)*"[ \t\r\n]*:/, "", m); return trim(m) }
     function wrapped(s, a, b) { if (substr(s, 1, 1) != a || substr(s, length(s), 1) != b) bad = 1 }
-    # Everything runs in the background, except the goodbye: Claude Code stops background work as it closes
+    # Everything runs in the background, except the end of a session: Claude Code stops background work as it closes
     function ours_for(name,   t) { t = hook; if (name == "SessionEnd") sub(/"async": true, /, "", t); return t }
     function put(name, items) { made[++m] = "\"" name "\": [\n      " items "\n    ]" }
     { all = all $0 "\n" }
@@ -206,6 +262,9 @@ save_settings() {  # written in place, so a linked file stays linked
 fail() { echo "Not done: $1"; exit 1; }
 
 connect() {
+  lock 5 || fail "Another change is still going on. Try again in a minute."
+  trap 'rmdir "$folder/busy" 2>/dev/null' EXIT
+  [ -f "$folder/deskglance.sh" ] || fail "An earlier disconnect was just finishing. Paste the line again."
   address=$1 id=$2 key=none
   script=$(printf '%s' "$folder/deskglance.sh" | sed 's/\\/\\\\/g; s/"/\\"/g')
   prepare_settings "{ \"hooks\": [{ \"type\": \"command\", \"command\": \"sh \\\"$script\\\"\", \"async\": true, \"timeout\": 10 }] }"  # check before using up the code
@@ -217,7 +276,7 @@ connect() {
   name=$(field name) host=$(field host) key=$(field key)
   mkdir -p "$clocks"
   printf 'id=%s\naddress=%s\nhost=%s\nkey=%s\n' "$id" "$address" "$host" "$key" > "$clocks/$id.txt"
-  rm -f "$clocks/$id.bye"
+  rm -f "${clocks:?}/$id.disconnecting" "${clocks:?}/$id.disconnecting.off"
   save_settings || fail "Couldn't change $settings"
   send "$address" /api/v1/event '{"event":"test"}' 8
   echo "Connected to $name. It should say so now."
@@ -225,30 +284,31 @@ connect() {
   echo "To undo: sh \"$folder/deskglance.sh\" disconnect"
 }
 disconnect() {
-  prepare_settings ""
-  save_settings || fail "Couldn't change $settings"
-  # Sessions still open keep running this script. It only sends to .txt files, so from here on they send nothing
-  for file in "$clocks"/*.txt; do [ -f "$file" ] && mv -f "$file" "${file%.txt}.bye"; done
-  left=
-  for file in "$clocks"/*.bye; do
+  prepare_settings ""; rm -f "${folder:?}/settings-new.json"  # find out now if they can't be changed
+  gave_up=
+  # From here on nothing about Claude Code is sent, though sessions still open keep running this script
+  for file in "$clocks"/*.txt; do
     [ -f "$file" ] || continue
-    read_clock "$file"
-    send "$address" /api/v1/disconnect '{}' 3
-    case $status in 200|401) ;; *) send "$host" /api/v1/disconnect '{}' 4 ;; esac  # by name if its address has changed
-    case $status in 200|401) rm -f "$file" ;; *) left=1 ;; esac  # 401: it had already forgotten this computer
+    rm -f "${file:?}.off"
+    mv -f "$file" "${file%.txt}.disconnecting" && touch "${file%.txt}.disconnecting"  # its age says when to give up
   done
-  if [ "$left" ]; then  # what's needed to try again stays
-    echo "Claude Code no longer sends anything, but the screen didn't confirm it, so it may still list this computer."
-    echo "Run this again when the screen is on and on this network, or press Disconnect on the screen's page."
-    exit 1
+  for file in "$clocks"/*.disconnecting; do [ -f "$file" ] && ask_to_disconnect "$file" 3 & done
+  wait
+  if ! nobody_left && [ "$action" = remove ]; then gave_up=1; rm -f "${clocks:?}"/*.disconnecting; fi
+  if ! nobody_left; then
+    echo "Disconnecting. Claude Code no longer sends anything, but the screen can't be reached, so it may still list this computer."
+    echo "It will be told by itself when you next use Claude Code with the screen on. This script then removes itself."
+    echo "To remove it now instead: sh \"$folder/deskglance.sh\" remove"
+    return
   fi
-  rm -rf "$clocks" "$folder/deskglance.sh" "$folder/machine.txt"
-  echo "Disconnected. Claude Code no longer sends anything to your screen."
+  clean_up 5 || fail "Something else is changing the settings. Try again in a minute."
+  if [ "$gave_up" ]; then echo "Removed, but the screen doesn't know. Press Disconnect on its page if it still lists this computer."
+  else echo "Disconnected. The screen has confirmed it, and Claude Code no longer sends anything to it."; fi
 }
 
 case $action in
   event) send_event > /dev/null 2>&1; exit 0 ;;  # never bother Claude Code with our problems
   connect) connect "$2" "$3" "$4" ;;
-  disconnect) disconnect ;;
+  disconnect|remove) disconnect ;;
   *) fail "Unknown: $action" ;;
 esac
