@@ -39,7 +39,7 @@ You need Windows and Python 3.12, and Node for some tests. Nobody has built the 
 
 | Folder | Holds | May depend on |
 |---|---|---|
-| `firmware/lib/ms_core` | What every version shares: pairing, settings, updates | Nothing |
+| `firmware/lib/ms_core` | What every version shares: pairing, settings, the web page's layout | Nothing |
 | `firmware/lib/ms_claude` | The Claude Code integration, and its helper for each computer | Core |
 | `firmware/lib/ms_glass`, `ms_desktop` | The designs, Liquid Glass and Y2K Desktop | Core's `Show` only |
 | `firmware/device` | The screen, Wi-Fi and web page | Core, one integration, one design |
@@ -68,3 +68,21 @@ Put the design in `firmware/lib/ms_<name>`, name it in `firmware/device/CMakeLis
 - Never tell states apart by colour alone
 - Never look for a particular word, read the hardware or save anything
 - Fit the whole program in 1,500 KB, on a 240 x 240 screen
+
+### Its web pages
+
+Layout, behaviour and look are separate files, joined when the firmware is built:
+
+| File | Holds |
+|---|---|
+| `ms_core/page.html`, `page.js` | What is on the settings page, and what it does |
+| `ms_core/page.css` | The layout, shared by every look and by the Wi-Fi page |
+| `ms_core/neutral_page.css` | The plain look, for a design without its own |
+| `ms_<name>/<name>_page.css` | A design's own look. Set `DESIGN_PAGE` to it in `design.h` |
+| `ms_claude/page_section.html` | The integration's own settings |
+| `device/wifi_page.html` | The Wi-Fi and updates page |
+
+- A look changes colours, corners, lettering and backgrounds, never what is on the page or how it works. Start from a copy of `neutral_page.css`, which sets everything a look must set
+- No fonts, pictures or scripts from the internet: the screen may have none. Keep a look under 2 KB compressed
+- Text needs a contrast of at least 4.5 to 1, and everything must fit a phone 320 pixels wide
+- See it with `.venv\Scripts\python tests\clock.py --look <name>`, once it is also named in `tests/bridge.cpp` and `clock.py`
