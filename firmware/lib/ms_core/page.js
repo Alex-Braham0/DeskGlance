@@ -92,7 +92,7 @@ function people(list) {
 function ask(id) { asking = id; people(last.computers); }
 
 // Connecting a computer
-function kind(os) { for (const e of all("[data-os]")) e.hidden = e.dataset.os !== os; $("line").value = lines[os] || ""; put($("copied"), ""); }
+function kind(os) { for (const e of all("[data-os]")) e.hidden = e.dataset.os !== os; $("line").value = lines[os] || ""; $("copy").textContent = os === "windows" ? "Select the line" : "Copy the line"; put($("copied"), ""); }
 async function code() {
   try { lines = await call("POST", "/api/v1/code"); } catch (x) { return put($("told"), x.message); }
   until = Date.now() + lines.seconds * 1000;
@@ -112,7 +112,13 @@ for (const e of all("[name=os]")) e.onchange = () => kind(e.value);
 $("connect").onclick = () => /Mobi|Android/.test(navigator.userAgent) ? reveal(true) : code();
 $("here").onclick = $("fresh").onclick = code;
 $("close").onclick = shut;
-$("copy").onclick = () => { $("line").select(); put($("copied"), document.execCommand("copy") ? "Copied" : "Press Ctrl+C or Cmd+C"); };  // the newer way to copy needs https
+$("copy").onclick = () => {
+  $("line").select();
+  put($("copied"), "Now press Ctrl+C or Cmd+C");
+  // Blockers such as uBlock Origin warn about any page that copies a PowerShell line by itself, as scams do. So on Windows the person copies it
+  if (!document.querySelector("[name=os][value=windows]").checked) document.execCommand("copy");  // the newer way to copy needs https
+};
+$("line").oncopy = () => put($("copied"), "Copied");  // only when it really was: a blocker can make the line above claim success
 
 function lost(head, sub, scene = "lost") { $("now").hidden = false; $("now").dataset.scene = scene; put($("what"), "Connection"); put($("head"), head); put($("sub"), sub); $("cards").replaceChildren(); $("net").className = "bad"; put($("net"), "Not answering"); }
 (async function look() {
