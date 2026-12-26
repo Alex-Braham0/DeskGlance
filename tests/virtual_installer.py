@@ -1,7 +1,9 @@
 """A simulated screen as the factory leaves it, with the real installer on it.
     .venv/Scripts/python tests/virtual_installer.py [what it should do wrong]     start one, with a list to choose from
 Build first: .venv/Scripts/python firmware/installer/make.py virtual virtual_rehearsal, and firmware/device's "virtual".
-The factory program itself is not here: our own firmware stands in for it."""
+The factory program itself is not here: our own firmware stands in for it. The stand-in starts whatever happens to its files, and the
+real one does not: without them it stops before Wi-Fi, and only a cable can save the screen. That broke a real one on 2026-12-26. So
+Box checks, each time the stand-in has run, that every byte of those files is there."""
 import binascii, functools, hashlib, http.server, json, re, shutil, struct, subprocess, sys, threading, time
 from functools import reduce
 from pathlib import Path
@@ -98,15 +100,18 @@ def choice(slot):
 
 class Box(Virtual):
     """As the factory leaves it, after the installer was uploaded: the factory's program in one slot and the installer in the other.
-    `app`: another program instead of the installer. `factory`: False for none, or another program."""
-    def __init__(self, name, fault="none", build="virtual", layout=FACTORY, slot=2, wifi=None, factory=True, more=(), app=None, fast=False, once=False):
+    `app`: another program instead of the installer. `factory`: False for none, or another program.
+    `files`: False if an earlier upload has already gone over the factory program's own files."""
+    def __init__(self, name, fault="none", build="virtual", layout=FACTORY, slot=2, wifi=None, factory=True, more=(), app=None, fast=False, once=False, files=True):
         self.fast, self.once = fast, once
         self.more, self.folder = more, CACHE / name
         shutil.rmtree(self.folder, ignore_errors=True)
         self.folder.mkdir(parents=True)
         flash = bytearray(b"\xff" * 0x400000)
         second = SLOT_2 if layout == NEW else FACTORY_SLOT_2
-        photos = bytes(range(256)) * 0x2700
+        photos = bytearray(bytes(range(256)) * 0x2700)
+        for block in (0, 0x1000): photos[block + 8:block + 16] = b"littlefs" if files else b"\xff" * 8  # how that file system starts, seen in a real one
+        self.whole, self.layout = files, layout
         parts = [(0, (BUILT / build / "bootloader.bin").read_bytes()), (0x8000, layout), (0x9000, storage() if wifi is None else wifi), (0xE000, choice(1 if fault is None else slot))]
         if layout != NEW: parts.append((SLOT_2, photos))
         if factory: parts.append((second if slot == 1 else SLOT_1, factory if isinstance(factory, bytes) else firmware("factory")))
@@ -120,7 +125,9 @@ class Box(Virtual):
         self.on()
 
     def off(self):
+        ran = self.find(FACTORY_RUNS, getattr(self, "mark", 0)) and self.layout == FACTORY
         super().off()
+        if ran: check(f"{self.folder.name}: the factory program was only started with all its files", self.whole and self.flash(SLOT_2) == self.first[SLOT_2:])
         check(f"{self.folder.name}: the words fit on the screen", not self.find("TOO WIDE"), self.find("TOO WIDE"))
         (self.folder / "log.txt").write_text("\n".join(f"{at % 1000:7.2f} {l}" for at, l in self.lines), encoding="utf-8")
 

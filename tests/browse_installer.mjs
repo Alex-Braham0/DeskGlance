@@ -5,6 +5,7 @@ const [address, folder] = process.argv.slice(2);
 await browse(address, folder, async ({ js, until, seen, text, picture }) => {
   say("the page says plainly that the list can't be reached", await until(seen("#lost"), 25) && (await text("#losttitle")).includes("can't be reached"));
   say("and still offers to install a file by hand", await js(seen("#file") + ` || !!document.querySelector("#file").closest("details").checkVisibility()`));
+  say("and says there too that there's no way back", await js(seen("#warn")) && (await text("#warn")).includes("no way back"));
   await picture("lost");
   console.log("SITE"); await wait(1500);
   await js(`document.querySelector("#again").click()`);
@@ -21,7 +22,7 @@ await browse(address, folder, async ({ js, until, seen, text, picture }) => {
   say("the server has no looks to choose", await js(`!document.querySelector("#designs").children.length && document.querySelector("#nolook").textContent.length > 20`));
   await js(`document.querySelector("input[value=claude]").click(); document.querySelector("input[value=y2k-desktop]").click()`);
   say("the button's words follow the choice", (await text("#what")) === "Claude with Y2K Desktop");
-  say("it warns about the photos first", (await text("#warn")).includes("photos"));
+  say("it says first that there's no way back", (await text("#warn")).includes("no way back"));
   await wait(1500);
   say("the looks play", await js(`(c => c && c.getContext("2d").getImageData(0, 0, 240, 240).data.some(v => v && v < 255))(document.querySelector("#designs canvas"))`));
   await picture("choose");

@@ -52,6 +52,7 @@ input:not([type]), input[type=password] { font: inherit; padding: 8px; width: 10
 </form>
 
 <div id="choose" hidden>
+  <p id="warn"></p>
   <p id="finding">Fetching the list...</p>
   <div id="pick" hidden>
     <h2 id="h1">What should it show?</h2>
@@ -67,7 +68,6 @@ input:not([type]), input[type=password] { font: inherit; padding: 8px; width: 10
         <p><label><input type="checkbox" id="tests"> Include test versions</label></p>
         <dl id="facts"></dl>
       </details>
-      <p id="warn"></p>
       <button class="go" id="go">Send to the screen</button>
     </div>
   </div>
@@ -228,15 +228,17 @@ function view() {
   $("leaving").hidden = !s.canLeave;
   const h = s.health, kb = n => Math.round(n / 1024) + " KB";
   $("health").textContent = h ? `Memory: ${kb(h.free)} free, ${kb(h.lowest)} at its lowest, largest piece ${kb(h.piece)}. Running for ${h.up} seconds. Last start: ${h.start}.` : "";
-  $("title").textContent = s.canTake ? "Choose what your screen will be" : "This screen can't be changed";
-  $("lead").textContent = !s.canTake ? "Its storage isn't laid out the way this installer expects, so nothing was changed. You can go back to the earlier program below."
-    : (s.rehearsal && factory ? "This is a rehearsal: it does everything except the last step, then goes back to the factory program. " : "") + "You can change this later. Your Wi-Fi stays.";
-  $("warn").textContent = factory ? "Sending it erases the photos the factory program came with. You'll be asked once more before anything else changes." : "You'll be asked once more before it's installed.";
+  const trial = s.rehearsal && factory;
+  $("title").textContent = trial ? "This is a rehearsal" : s.canTake ? "Choose what your screen will be" : "This screen can't be changed";
+  $("lead").textContent = trial ? "It shows that the picture, Wi-Fi and this page work on your screen. It takes no files and changes nothing. Unplug the screen, or go back below, and the original program returns."
+    : !s.canTake ? "Its storage isn't laid out the way this installer expects, so nothing was changed. You can go back to the earlier program below."
+    : "You can change this later. Your Wi-Fi stays.";
+  $("warn").textContent = !factory ? "You'll be asked once more before it's installed."
+    : s.canLeave ? "There's no way back once you send a file. It erases files the original program can't run without, so from then on this screen can only run DeskGlance."
+    : "The original program can't run on this screen any more. Send a file and install it to finish.";
   if (!f) return;
   $("ready").textContent = `The screen has the whole file and has checked it${f.version ? ": version " + f.version : ""}.`;
-  $("risk").textContent = s.rehearsal && factory ? "This rehearsal stops here. The storage stays as it is, and the factory program comes back."
-    : factory ? "This replaces the factory program. It can't be undone over Wi-Fi. Don't unplug the screen until it shows something new: losing power in the next few seconds could leave it dark for good." : "The screen will restart into it.";
-  $("install").textContent = s.rehearsal && factory ? "Finish the rehearsal" : "Install now";
+  $("risk").textContent = factory ? "This can't be undone, and the original program can't run any more either way. Don't unplug the screen until it shows something new: losing power in the next few seconds could leave it dark for good." : "The screen will restart into it.";
   $("stranger").hidden = f.ours;
 }
 async function restart(path, body, words) {
@@ -262,11 +264,10 @@ async function restart(path, body, words) {
   busy = false;
 }
 $("install").onclick = () => {
-  const f = screen_.file, back = screen_.rehearsal && screen_.storage === "factory";
+  const f = screen_.file;
   if (!$("stranger").hidden && !$("anyway").checked) return tell("Tick the box first if you're sure.");
-  restart("/api/install", f.sha256 + ($("anyway").checked ? "\nanyway" : ""), back
-    ? { during: "Finishing the rehearsal.", after: "The rehearsal is over, and the factory program is back.", quiet: "The rehearsal is over. Look at the screen: the factory program should be back." }
-    : { during: "Installing. Don't unplug the screen.", after: "Done. Your screen is running what you chose.", quiet: "Look at the screen: it shows its address once it's ready." });
+  restart("/api/install", f.sha256 + ($("anyway").checked ? "\nanyway" : ""),
+    { during: "Installing. Don't unplug the screen.", after: "Done. Your screen is running what you chose.", quiet: "Look at the screen: it shows its address once it's ready." });
 };
 $("cancel").onclick = () => { $("work").hidden = true; screen_.file = null; view(); if (!LIST && screen_.canTake) find(); };
 $("leave").onclick = () => restart("/api/leave", "", { during: "Going back.", after: "The earlier program is back.", quiet: "Look at the screen: the earlier program should be back." });

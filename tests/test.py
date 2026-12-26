@@ -24,7 +24,7 @@ CHIP = {**{f"virtual-{p}": n for p, n in dict(story=1, helper=1, refuse=1, updat
         **{f"rescue-{p}": n for p, n in dict(each=5, two=2, storage=1, password=1, screen=1, undo=1).items()}, "swap-swap": 4, "swap-undo": 4,
         **{f"together-{p}": 1 for p in ("install", "crash", "always")},
         **{f"trial-{p}": n for p, n in dict(use=1, refuse=1, pulls=2, crash=2, freeze=1, alone=1, wifi=1).items()},
-        **{f"installer-{p}": n for p, n in dict(install=1, refuse=1, cuts=4, slot1=2, back=4, freeze=1, layouts=4, rehearsal=1, ways_back=3, setup=3, pulls=4, page=1, browser=1).items()}}
+        **{f"installer-{p}": n for p, n in dict(install=1, refuse=1, cuts=4, slot1=2, back=4, sent=3, freeze=1, layouts=4, rehearsal=1, ways_back=3, setup=3, pulls=4, page=1, browser=1).items()}}
 # These measure how soon something arrives, so they wait until the simulated chips are done
 TIMED = {"virtual-helper", *(k for k in QUICK if k.startswith(("real", "connect")))}
 # Undoing and rescuing don't depend on the look, and mostly wait. These run the Y2K Desktop, which takes far less work to draw

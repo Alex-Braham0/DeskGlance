@@ -19,11 +19,7 @@ static void show() {
     case Phase::Receiving: return screen::show("Receiving", "Keep it plugged in", change::percent());
     case Phase::Checking: return screen::show("Checking the file", "Keep it plugged in", 100);
     case Phase::Ready: return screen::show("Ready to install", "Confirm it on the page\n" + wifi::address());
-#ifdef REHEARSAL
-    case Phase::Changing: return screen::show("Rehearsal done", "Storage not changed.\nGoing back to the\nfactory program");
-#else
     case Phase::Changing: return screen::show("Installing", "DON'T UNPLUG IT");
-#endif
     case Phase::Leaving: return screen::show("Going back", "to the earlier program");
     case Phase::Idle: break;
   }

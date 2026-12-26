@@ -1,6 +1,6 @@
 # The hardware: SDC2 "smart weather clock"
 
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 What we know about the board, and [how to rescue one with a cable](#serial-rescue).
 
@@ -73,8 +73,16 @@ The page's "Firmware github" link (`JUZIPi-tech/SD_PRO`) is **not** for this boa
 
 | Layout | Program slots | Storage |
 |---|---|---|
-| Stock | 2 x 768 KB | 2,496 KB, for photos (read from another owner's flash) |
+| Stock | 2 x 768 KB | 2,496 KB, for the stock program's own files and photos (Seen) |
 | After the CAW Clock installer, and after [ours](../firmware/installer/README.md) | 2 x 1.5 MB | 960 KB |
+
+### The stock program can't live without its files
+
+**Never write to the 2,496 KB area and then start the stock program.** The screen would have no Wi-Fi, and only [a cable](#serial-rescue) could save it. This happened to our own screen on 2026-12-26.
+
+- The area is a LittleFS file system from `0x190000`, and isn't only photos: it holds the web pages, fonts, digits and weather icons too (Seen, in a full backup)
+- When the stock program can't open it, it shows "LittleFS Error" and ends its start-up **before turning on Wi-Fi**. It doesn't make a new one (Seen, in version V1.2.0's code and on a real screen)
+- What is chosen to start stays the same, so unplugging doesn't help
 
 ## Ways to install
 

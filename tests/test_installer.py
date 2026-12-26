@@ -1,5 +1,5 @@
 """The real installer on simulated screens: installing, refusing, losing power, and going back.
-    .venv/Scripts/python tests/test_installer.py [install refuse cuts slot1 back freeze layouts rehearsal ways_back setup pulls page browser]
+    .venv/Scripts/python tests/test_installer.py [install refuse cuts slot1 back sent freeze layouts rehearsal ways_back setup pulls page browser]
 Each part has its own simulated screens, so parts can run side by side. With no names, all of them run, four screens at a time.
 Whenever a different program takes over, the simulator is switched off and on in place of the chip's own restart (see firmware/installer/README.md)."""
 import hashlib, os, random, re, socket, subprocess, sys, threading, time
@@ -13,7 +13,8 @@ sha = lambda b: hashlib.sha256(b).hexdigest()
 
 
 def untouched(v, photos=False):
-    """Is everything except the small settings areas (and perhaps the photos) as it was?"""
+    """Is everything except the small settings areas (and perhaps the factory program's files) as it was?
+    `photos`: those files too. Without them the real factory program is as good as gone, so nothing may start it."""
     now = v.flash()
     return now[:0x9000] == v.first[:0x9000] and now[SLOT_1:SLOT_2] == v.first[SLOT_1:SLOT_2] and (not photos or now[SLOT_2:] == v.first[SLOT_2:])
 
@@ -40,7 +41,7 @@ def install():
         status, got = v.send(chosen, sha(chosen))
         check("a file bigger than the factory's slot is taken and checked", status == 200 and got["file"]["sha256"] == sha(chosen) and got["phase"] == "ready", got)
         after = v.flash()
-        check("so far only the photos have changed", after[:SLOT_2] == before[:SLOT_2] and after[SLOT_2:SLOT_2 + len(chosen)] == chosen)
+        check("so far only the factory program's files have changed", after[:SLOT_2] == before[:SLOT_2] and after[SLOT_2:SLOT_2 + len(chosen)] == chosen)
         check("the screen asks for a yes", v.wait("SCREEN Ready to install", 5), v.screen())  # it is drawn just after the page gets its answer
         check("a yes for another file is refused", v.install(b"something else")[0] == 400)
         h = v.json("/api/state")[1]["health"]
@@ -136,8 +137,9 @@ def cut(where, then, slot=2):
             check(f"{name}: then the chosen firmware runs", v.started(CHOSEN_RUNS) and v.ready(), v.lines[-10:])
         else:
             check(f"{name}: the installer is back", v.started(INSTALLER_RUNS) and v.online(), v.lines[-10:])
-            check(f"{name}: nothing but the photos changed", untouched(v))
-            check(f"{name}: it can still go back to the factory program", v.state()["canLeave"], v.state())
+            check(f"{name}: the table and both programs are as they were", untouched(v))
+            early = where == "receiving"  # that is just before the first byte is written
+            check(f"{name}: going back is offered only if the factory program's files are whole", v.state()["canLeave"] == early == untouched(v, photos=True), v.state())
     finally:
         v.off()
 
@@ -167,14 +169,13 @@ def leaves(name, fault, seconds, button=False, **more):
         check(f"{name}: it starts", v.started(INSTALLER_RUNS))
         if button:
             v.online()
-            check(f"{name}: a file is on it", v.send(firmware("chosen"))[0] == 200)
             check(f"{name}: the button is accepted", v.json("/api/leave", b" ")[0] == 200)
         check(f"{name}: it goes back by itself", v.wait("STEP leaving", seconds), v.lines[-10:])
         n = len(v.find(INSTALLER_RUNS))
         if "crash" in fault or fault == "freeze": check(f"{name}: after 3 crashes, not sooner", n == 3, n)  # the third crash is counted at the fourth start, before START is said
         v.again()
         check(f"{name}: the factory program runs", v.started(FACTORY_RUNS) and v.ready(), v.lines[-10:])
-        check(f"{name}: with its table and program as they were", untouched(v))
+        check(f"{name}: with its table, program and files as they were", untouched(v, photos=True))
         check(f"{name}: and its Wi-Fi details", storage()[64:64 + 9 * 32] == v.flash(0x9040, 9 * 32))
         check(f"{name}: it can take the installer again", v.json("/api/v1/update", installer())[0] == 200)
     finally:
@@ -183,6 +184,49 @@ def leaves(name, fault, seconds, button=False, **more):
 
 def back():
     together((leaves, "crash", "crash", 40), (leaves, "crash-later", "crash-later", 60), (leaves, "unused", "unused", 50), (leaves, "button", "none", 20, True))
+
+
+def stays(name, fault="none", how=None, **more):
+    """Once a file has been sent, the factory program can't run any more. Nothing may start it: no button, wait, crash or plug."""
+    v = Box(name, fault, fast=fault.startswith("crash"), **more)
+    try:
+        if how:
+            check(f"{name}: it starts, and could still go back", v.online() and v.state()["canLeave"], v.state())
+            how(v)
+            check(f"{name}: now it can't", not v.state()["canLeave"], v.state())
+        if fault.startswith("crash"):
+            check(f"{name}: it goes on trying", next((True for _ in range(400) if len(v.find(INSTALLER_RUNS)) >= 5 or time.sleep(0.2)), False), len(v.find(INSTALLER_RUNS)))
+        else:
+            check(f"{name}: it is online", v.online(), v.lines[-10:])
+            check(f"{name}: the button is refused", v.json("/api/leave", b" ")[0] == 400)
+            if fault == "unused": time.sleep(26)  # it would leave after 20 seconds
+        check(f"{name}: it never leaves", not v.find("STEP leaving"), v.lines[-10:])
+        v.again()
+        check(f"{name}: the installer starts again", v.started(INSTALLER_RUNS), v.lines[-10:])
+        if fault == "none":
+            good = firmware("chosen")
+            check(f"{name}: and a file can still be installed", v.online() and v.send(good)[0] == 200 and v.install(good)[0] == 200 and v.wait("STEP changed", 15), v.lines[-10:])
+            v.again()
+            check(f"{name}: which runs", v.started(CHOSEN_RUNS) and v.ready(), v.lines[-10:])
+    finally:
+        v.off()
+
+
+def whole_file(v): v.send(firmware("chosen"))
+
+
+def part_of_a_file(v):
+    data = firmware("chosen")
+    with socket.create_connection(("127.0.0.1", v.port), 10) as s:
+        s.sendall(f"POST /api/firmware HTTP/1.1\r\nHost: {ADDRESS}\r\nContent-Length: {len(data)}\r\n\r\n".encode() + data[:20000])
+        time.sleep(1)
+    v.wait("UPLOAD", 40)
+
+
+def sent():
+    together((stays, "sent", "none", whole_file), (stays, "part-sent", "none", part_of_a_file), (stays, "sent-unused", "unused", whole_file))
+    v = lambda *a: stays(*a, files=False)
+    together((v, "sent-crash", "crash"), (v, "sent-crash-later", "crash-later"))
 
 
 def freeze():
@@ -256,15 +300,17 @@ def layouts():
 
 
 def rehearsal():
+    """It takes no files: a file would go over the factory program's own, and then there is nothing to go back to."""
     v = Box("rehearsal", build="virtual_rehearsal")
     try:
         good = firmware("chosen")
         check("rehearsal: it starts, and says what it is", v.online() and v.state()["rehearsal"] and "Rehearsal" in v.screen(), v.screen())
-        check("rehearsal: a file is taken and confirmed", v.send(good)[0] == 200 and v.install(good)[0] == 200)
-        check("rehearsal: it checks everything once more, then goes back", v.wait("STEP rehearsed", 15) and v.wait("STEP leaving", 10), v.lines[-10:])
+        status, got = v.send(good, sha(good))
+        check("rehearsal: a file is refused, and it says why", status == 400 and "rehearsal" in got.get("message", ""), (status, got))
+        check("rehearsal: not a byte is written", untouched(v, photos=True) and not v.state()["canTake"])
+        check("rehearsal: it goes back when asked", v.json("/api/leave", b" ")[0] == 200 and v.wait("STEP leaving", 10), v.lines[-10:])
         v.again()
-        check("rehearsal: the factory program runs", v.started(FACTORY_RUNS) and v.ready(), v.lines[-10:])
-        check("rehearsal: only the photos changed", untouched(v))
+        check("rehearsal: the factory program runs, with everything it had", v.started(FACTORY_RUNS) and v.ready() and untouched(v, photos=True), v.lines[-10:])
         code = (PROJECT / "firmware/installer/.pio/build/virtual_rehearsal/firmware.bin").read_bytes()
         check("rehearsal: the new table isn't even in it", NEW not in code and NEW in installer())
     finally:
@@ -280,7 +326,7 @@ def rehearsal_ends(name, fault="none", how=None):
         if fault != "none": check(f"{name}: it breaks", v.wait("register dump", 40), v.lines[-10:])
         v.again()
         check(f"{name}: the factory program runs", v.started(FACTORY_RUNS) and v.ready(), v.lines[-10:])
-        check(f"{name}: with its table and program as they were", untouched(v))
+        check(f"{name}: with its table, program and files as they were", untouched(v, photos=True))
         check(f"{name}: and its Wi-Fi details", storage()[64:64 + 9 * 32] == v.flash(0x9040, 9 * 32))
     finally:
         v.off()
@@ -291,23 +337,23 @@ def half_sent(v):
     check("rehearsal-half-sent: it is online", v.online())
     s = socket.create_connection(("127.0.0.1", v.port), 10)
     s.sendall(f"POST /api/firmware HTTP/1.1\r\nHost: {ADDRESS}\r\nContent-Length: {len(data)}\r\n\r\n".encode() + data[:len(data) // 2])
-    check("rehearsal-half-sent: it is receiving", v.wait("STEP receiving", 10), v.lines[-10:])
+    check("rehearsal-half-sent: it refuses", v.wait("UPLOAD This", 10), v.lines[-10:])
     time.sleep(1)
     s.close()
 
 
-def no_way_back():
-    v = Box("rehearsal-alone", build="virtual_rehearsal", factory=False)
+def no_way_back(name, **more):
+    v = Box(name, build="virtual_rehearsal", **more)
     try:
-        check("rehearsal-alone: with nothing to go back to, the screen says so", v.online() and "No way back" in v.screen() and not v.state()["canLeave"], v.screen())
-        check("rehearsal-alone: and it never claims otherwise", not v.find("STEP home"))
+        check(f"{name}: with nothing to go back to, the screen says so", v.online() and "No way back" in v.screen() and not v.state()["canLeave"], v.screen())
+        check(f"{name}: and it never claims otherwise", not v.find("STEP home"))
     finally:
         v.off()
 
 
 def ways_back():
     together((rehearsal_ends, "rehearsal-plug-pulled"), (rehearsal_ends, "rehearsal-crash", "crash"), (rehearsal_ends, "rehearsal-freeze", "freeze"))
-    together((rehearsal_ends, "rehearsal-half-sent", "none", half_sent), (no_way_back,))
+    together((rehearsal_ends, "rehearsal-half-sent", "none", half_sent), (lambda: no_way_back("rehearsal-alone", factory=False),), (lambda: no_way_back("rehearsal-files-gone", files=False),))
 
 
 def setup(name, wifi, words):
@@ -415,12 +461,12 @@ def browser():
             if m: check(m[2], m[1] == "ok"); n += 1
             elif line.startswith("SITE"): site(files, 8099)
             else: print("  " + line.rstrip())
-        check("browser: it got to the end", n == 15, n)
+        check("browser: it got to the end", n == 16, n)
         check("browser: the firmware that was chosen runs", v.started(CHOSEN_RUNS), v.lines[-10:])
     finally:
         v.off()
 
 
 if __name__ == "__main__":
-    parts = dict(install=install, refuse=refuse, cuts=cuts, slot1=slot1, back=back, freeze=freeze, layouts=layouts, rehearsal=rehearsal, ways_back=ways_back, setup=setups, pulls=pulls, page=page, browser=browser)
+    parts = dict(install=install, refuse=refuse, cuts=cuts, slot1=slot1, back=back, sent=sent, freeze=freeze, layouts=layouts, rehearsal=rehearsal, ways_back=ways_back, setup=setups, pulls=pulls, page=page, browser=browser)
     run(*(parts[a] for a in sys.argv[1:] or parts))

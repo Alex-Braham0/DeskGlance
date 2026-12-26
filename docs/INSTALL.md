@@ -6,12 +6,12 @@ It takes about 10 minutes, over Wi-Fi, with nothing to open or solder.
 
 ## Before you start
 
-**Installing is one-way.** These are the only two moments that matter:
+**Installing is one-way, and it starts being one-way when you send a file.** These are the two moments that matter:
 
 | When | What changes |
 |---|---|
-| You press **Send to the screen** | The clock's own photos are erased. The original program still works |
-| You press **Install now** | The original program is replaced for good. **Don't unplug it** until your new screen appears |
+| You press **Send to the screen** | **There's no way back from here.** It erases files the original program can't run without: its pages, fonts and icons, not only photos |
+| You press **Install now** | The storage is changed and your version takes over. **Don't unplug it** until your new screen appears |
 
 If the power goes in the instant the storage is changed, the screen stays dark and only a cable can fix it. Use a steady power supply, not a loose plug or a nearly empty battery.
 
@@ -33,7 +33,7 @@ If it asks for anything else, such as SDPro, **stop**. DeskGlance isn't for that
 
 The screen now says **DeskGlance** and shows an address. It uses the Wi-Fi the clock already knew. If it can't join, it shows how to set Wi-Fi up from your phone.
 
-**Changed your mind?** Leave it alone. If it isn't used for 10 minutes, it goes back to the original program by itself.
+**Changed your mind?** You still can, **as long as you haven't sent a file**. Leave it alone, and after 10 minutes it goes back to the original program by itself. Once a file has been sent, even part of one, it stays on the installer until you install a version.
 
 ## 3. Choose your version
 

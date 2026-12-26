@@ -19,8 +19,12 @@
 #include "assets.h"
 #include "installer.h"
 
-// The whole trick: the new layout's second slot begins exactly where the factory's photos begin. So the chosen firmware
+// The whole trick: the new layout's second slot begins exactly where the factory program's files begin. So the chosen firmware
 // goes straight to its final place while everything else stays as it was, and then only the 4 KB table is rewritten.
+//
+// The price: those files aren't only photos. They are the factory program's own web pages, fonts and pictures, and it stops
+// before starting Wi-Fi if it can't open them. So from the first byte of a file there is NO way back, and starting the factory
+// program would leave a screen only a cable can save. That broke a real one on 2026-12-26. See docs/HARDWARE.md.
 namespace change {
 
 constexpr uint32_t TABLE = 0x8000, SECTOR = 0x1000, SLOT_1 = 0x10000, FACTORY_SLOT_2 = 0xD0000, SLOT_2 = 0x190000, SLOT_SIZE = 0x180000;
@@ -82,9 +86,20 @@ static bool whole(uint32_t at, uint32_t size, size_t exactly = 0) {
 
 // Is there a program to go back to? Worked out at the start, and again once an upload has gone over it
 static bool back = false;
+// Are the factory program's own files still there? A file system it can open has its name at the start of the first two sectors,
+// and the first of them is the first thing a file from us wipes
+static bool factoryFiles() {
+  for (uint32_t at : {SLOT_2, SLOT_2 + SECTOR}) {
+    char name[8];
+    if (esp_flash_read(nullptr, name, at + 8, sizeof name) != ESP_OK || memcmp(name, "littlefs", sizeof name)) return false;
+  }
+  return true;
+}
+
 static bool lookBack() {
   const esp_partition_t* o = other();
   if (!o || !whole(o->address, o->size)) return false;
+  if (found == Layout::Factory && !factoryFiles()) return false;
   // The factory program expects its own layout, so in the new one only our own firmware will do
   char start[ms::ABOUT_AT + sizeof(ms::About)];
   return found != Layout::New || (esp_flash_read(nullptr, start, o->address, sizeof start) == ESP_OK && ms::isOurs(start));
@@ -94,7 +109,8 @@ static bool lookBack() {
 // A rehearsal never needs to start twice. So before anything that could go wrong, name the earlier program as the next to
 // start: a crash, a freeze, a power dip or pulling the plug then all lead back to it, with nothing left to count or decide
 bool homeFirst() {
-  bool ok = esp_ota_set_boot_partition(other()) == ESP_OK;  // it checks the whole program first
+  found = look();
+  bool ok = lookBack() && esp_ota_set_boot_partition(other()) == ESP_OK;
   if (ok) step("home");
   return ok;
 }
@@ -108,7 +124,12 @@ bool canLeave() { return back; }
 void used() { usedAt = uint32_t(now()); }
 
 // In a layout we don't know nothing may change, unless there is nothing to go back to: then this is the only way out
-bool canTake() { return found != Layout::Other || (!back && other()); }
+bool canTake() {
+#ifdef REHEARSAL
+  if (found == Layout::Factory) return false;  // it promises a way back, and taking a file would end that
+#endif
+  return found != Layout::Other || (!back && other());
+}
 static uint32_t target() { return found == Layout::Factory ? SLOT_2 : other()->address; }
 size_t room() { return !canTake() ? 0 : found == Layout::Factory ? SLOT_SIZE : other()->size; }
 
@@ -124,6 +145,9 @@ static std::string hex(const uint8_t* b) {
 }
 
 const char* start(const uint8_t* first, size_t size, size_t all) {
+#ifdef REHEARSAL
+  if (found == Layout::Factory) return "This is a rehearsal, so it takes no files: the original program couldn't run afterwards. Nothing has changed.";
+#endif
   if (!canTake()) return "This screen's storage isn't laid out as expected, so nothing was changed.";
   if (doing == Phase::Changing || doing == Phase::Leaving) return "The screen is about to restart.";
   if (all > room()) return "That file is too big for this screen. Nothing has changed.";
@@ -140,7 +164,7 @@ const char* start(const uint8_t* first, size_t size, size_t all) {
   waiting.size = all;
   waiting.ours = ms::isOurs(reinterpret_cast<const char*>(first));
   waiting.version.assign(about.version, strnlen(about.version, sizeof about.version));
-  if (found != Layout::Factory) back = false;  // the file goes over the program we could have gone back to
+  back = false;  // the file goes over the program we could have gone back to, or over the files it can't run without
   total = all;
   written = 0;
   done = 0;
@@ -227,6 +251,7 @@ const char* leave() {
 }
 
 static void goBack() {
+  if (!lookBack()) { back = false; doing = Phase::Idle; return; }  // looked at again, here, whoever asked: there is no second chance
   doing = Phase::Leaving;
   forgetNotes();
   if (esp_ota_set_boot_partition(other()) != ESP_OK) { back = false; doing = Phase::Idle; return; }
@@ -274,11 +299,7 @@ static void installNow() {
   }
   const esp_partition_t* here = esp_ota_get_running_partition();
 #ifdef REHEARSAL
-  (void)here;
-  vTaskDelay(pdMS_TO_TICKS(3000));  // long enough to read the screen
-  if (look() == Layout::Factory && whole(SLOT_2, SLOT_SIZE, waiting.size)) step("rehearsed");
-  goBack();
-  esp_restart();
+  (void)here;  // never reached: it takes no files in this layout
 #else
   wifi::finish();
   // Start-up code that does trials would otherwise count the coming restart as our failure
