@@ -35,7 +35,8 @@ static void heard(void*, esp_event_base_t base, int32_t id, void* data) {
 
 // Answers every name with our own address, which makes a phone open the setup page by itself.
 static void names(void*) {
-  int s = socket(AF_INET, SOCK_DGRAM, 0);
+  int s;
+  while ((s = socket(AF_INET, SOCK_DGRAM, 0)) < 0) vTaskDelay(pdMS_TO_TICKS(1000));  // all in use just now
   sockaddr_in at = {};
   at.sin_family = AF_INET;
   at.sin_port = htons(53);

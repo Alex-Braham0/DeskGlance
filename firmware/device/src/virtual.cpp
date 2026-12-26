@@ -15,6 +15,7 @@
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <lwip/sockets.h>
 #include <mdns.h>
 #include <cstdio>
 #include <cstdlib>
@@ -171,6 +172,7 @@ void begin(bool forceSetup) {
   esp_event_handler_instance_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, [](void*, esp_event_base_t, int32_t, void*) { connected = true; }, nullptr, nullptr);
   if (!fault("no-network")) esp_eth_start(eth);
   esp_register_freertos_idle_hook([] { rested = esp_timer_get_time(); return true; });
+  socket(AF_INET, SOCK_DGRAM, 0);  // the real one keeps a connection for answering names on the setup network, so there is one fewer for visitors
   mdns_init();
   mdns_hostname_set("deskglance-virtual");
   mdns_service_add(nullptr, "_http", "_tcp", 80, nullptr, 0);

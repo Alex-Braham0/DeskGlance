@@ -10,6 +10,7 @@
 #include <esp_task_wdt.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <lwip/sockets.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -81,6 +82,7 @@ void begin() {
   esp_netif_attach(net, esp_eth_new_netif_glue(eth));
   esp_event_handler_instance_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, [](void*, esp_event_base_t, int32_t, void*) { connected = true; }, nullptr, nullptr);
   esp_eth_start(eth);
+  socket(AF_INET, SOCK_DGRAM, 0);  // the real one keeps a connection for answering names on the setup network, so there is one fewer for visitors
 }
 
 void loop() {

@@ -138,6 +138,14 @@ class Virtual:
         finally:
             c.close()
 
+    def crowd(self, n=12):
+        """Visitors who connect, then never say another word, like a laptop that fell asleep. Keep the list, or they hang up."""
+        got = []
+        for _ in range(n):
+            got.append(socket.create_connection(("127.0.0.1", self.port), timeout=10))
+            time.sleep(0.2)
+        return got
+
     def ready(self, seconds=40):
         """Waits until the page answers."""
         end = time.time() + seconds

@@ -1,5 +1,5 @@
 """The real firmware on simulated clocks: starting, connecting, updating, crashing and recovering.
-    .venv/Scripts/python tests/test_virtual.py [desktop] [new] [story helper refuse updates page quick second strangers factory setup starts soak]
+    .venv/Scripts/python tests/test_virtual.py [desktop] [new] [story helper refuse updates page quick second strangers factory crowd setup starts soak]
 "desktop" tests the Y2K Desktop instead of Liquid Glass, "new" the 1,536 KB layout instead of the factory's.
 Each part uses its own clocks, so parts can run side by side."""
 import hashlib, json, os, random, shutil, subprocess, sys, tempfile, time
@@ -305,6 +305,26 @@ def factory_page():
     returns("no-page, plain start-up", "no-page", 200, NO_UNDO_BOOTLOADER)
 
 
+def crowd():
+    v = Virtual("crowd")
+    try:
+        check("crowd: it starts", v.ready(), v.lines[-10:])
+        for what, host in (("a visitor", ADDRESS), ("a phone on the setup network", "connectivitycheck.gstatic.com")):
+            quiet = v.crowd()
+            if what != "a visitor":
+                post(v, "/api/v1/wifi", {"name": "Nowhere", "password": "long enough 1"})
+                check("crowd: setup opens", shows(v, "Network not found", 10), v.screen())
+            answers = []
+            for _ in range(5):
+                try: answers.append(v.request("GET", "/", host=host)[0])
+                except OSError as e: answers.append(type(e).__name__)
+            check(f"crowd: {what} still gets in past {len(quiet)} silent ones", answers == [200 if host == ADDRESS else 302] * 5, answers)
+            for s in quiet: s.close()
+        check("crowd: one start, no restarts", len(v.starts()) == 1, v.starts())
+    finally:
+        v.off()
+
+
 def setup():
     v = Virtual("setup")
     try:
@@ -394,5 +414,5 @@ def long():
 
 
 if __name__ == "__main__":
-    parts = dict(story=story, helper=helper, refuse=refuse, updates=updates, page=page, setup=setup, quick=quick, second=second, strangers=strangers, starts=starts, soak=soak, factory=factory, factory_page=factory_page, long=long)
-    run(*(parts[a] for a in virtual.choose(sys.argv[1:]) or ["story", "helper", "refuse", "updates", "page", "quick", "second", "strangers", "setup", "starts", "soak"]))
+    parts = dict(story=story, helper=helper, refuse=refuse, updates=updates, page=page, crowd=crowd, setup=setup, quick=quick, second=second, strangers=strangers, starts=starts, soak=soak, factory=factory, factory_page=factory_page, long=long)
+    run(*(parts[a] for a in virtual.choose(sys.argv[1:]) or ["story", "helper", "refuse", "updates", "page", "quick", "second", "strangers", "crowd", "setup", "starts", "soak"]))

@@ -260,6 +260,12 @@ static void start() {
   c.stack_size = 7168;
   c.uri_match_fn = httpd_uri_match_wildcard;
   c.lru_purge_enable = true;
+  // Only as many visitors as there are connections for. With more, it never makes room by dropping the most silent one, and turns
+  // everyone away for as long as the silent ones stay. Taken: 3 by the server itself, 1 by names() in wifi.cpp, 1 by answers() below
+  c.max_open_sockets = CONFIG_LWIP_MAX_SOCKETS - 3 - 2;
+  c.keep_alive_enable = true;  // and one that went away without a word is let go after a minute
+  c.keep_alive_idle = 30;
+  c.keep_alive_interval = 10;
   httpd_handle_t server;
   ESP_ERROR_CHECK(httpd_start(&server, &c));
   for (httpd_method_t m : {HTTP_GET, HTTP_POST, HTTP_DELETE}) {
