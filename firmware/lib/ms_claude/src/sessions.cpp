@@ -136,9 +136,11 @@ Sessions::News Sessions::handle(const Event& e, Millis now) {
 
 void Sessions::expire(Millis now, Millis keepFinished) {
   list_.erase(std::remove_if(list_.begin(), list_.end(), [&](const Session& s) {
-    // A crashed session never says goodbye, so silence has to do.
-    Millis keep = !s.waits.empty() ? 8 * HOUR : s.state == Session::State::Working ? 2 * HOUR : keepFinished;
-    return now - s.updated >= keep;
+    // What needs you stays. A crashed session never says goodbye, and some background work never ends, so silence has to do.
+    if (!s.waits.empty()) return now - s.updated >= 8 * HOUR;
+    if (s.busy()) return now - s.updated >= HOUR / 2;
+    // The rest is news, and goes by itself. Counted from when it happened: a late message from a helper mustn't keep it.
+    return now - s.since >= (s.state == Session::State::Finished ? keepFinished : s.state == Session::State::Stopped ? 10000 : HOUR / 4);
   }), list_.end());
 }
 

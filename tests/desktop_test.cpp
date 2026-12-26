@@ -35,7 +35,10 @@ static int same(const char* file, int n, char** wanted) {  // each: what@seconds
     std::string label = wanted[i]; float want = float(atof(label.substr(label.find('@') + 1).c_str())); bool gentle = label.find("Gentle") != std::string::npos; label = label.substr(0, label.find('@'));
     auto claude = std::make_unique<Claude>();
     claude->begin(nowhere);
-    if (gentle) { JsonDocument s; s["flash"] = "gentle"; claude->changeSettings(s.as<JsonObjectConst>()); }
+    JsonDocument s;
+    s["keep_minutes"] = 15;  // the mock-up still shows a session that finished over a minute ago
+    if (gentle) s["flash"] = "gentle";
+    claude->changeSettings(s.as<JsonObjectConst>());
     auto d = std::make_unique<Desktop>();
     d->begin(false, "Claude");
     Millis t = 10000000;

@@ -61,8 +61,46 @@ def life_of_a_turn():
     check("finished, flashing", v["scene"] == "finished" and flashes(d), v)
     check("still finished after 9 s", d.wait(9000)["scene"] == "finished")
     v = d.wait(1500)
-    check("then back among the sessions", v["scene"] == "working" and v["title"] == "Finished", v)
-    check("gone after 15 minutes", d.wait(15 * MIN, 1000)["scene"] == "idle")
+    check("then a small line, not large again", v["scene"] == "working" and v["title"] == "Finished" and v["layout"] == "list" and len(v["cards"]) == 1, v)
+    check("still there after a minute", d.wait(58 * SEC)["title"] == "Finished")
+    check("then gone, back to ready", d.wait(2 * SEC)["scene"] == "idle")
+
+
+def clearing():
+    """What needs you stays until it is dealt with. What is only news goes away by itself."""
+    d = Desk()
+    for s in "abcde": d.send("prompt", s); d.send("finished", s)
+    check("many finishes in a row all clear", d.wait(71 * SEC)["scene"] == "idle", d.see())
+    d.send("prompt"); d.send("finished"); d.wait(40 * SEC); d.send("batch_done", agent="h1"); d.send("helper_done", agent="h1"); d.send("tool", agent="h2")
+    check("a helper's late message doesn't keep a finish up", d.wait(31 * SEC)["scene"] == "idle", d.see())
+    d.send("prompt", turn="t2"); d.send("finished", turn="t2"); d.wait(30 * SEC); d.send("prompt", turn="t3")
+    check("carrying on turns it back to working", d.wait(5 * MIN, 1000)["title"] == "Working", d.see())
+    d.send("stopped", turn="t3")
+    check("a stop shows for a moment", d.wait(9 * SEC)["title"] == "Stopped")
+    check("and goes", d.wait(1 * SEC)["scene"] == "idle")
+    d.send("prompt", turn="t4"); d.send("error", turn="t4", error="rate_limit")
+    v = d.wait(14 * MIN, 1000)
+    check("an error stays, as it may need you", v["title"] == "Error" and v["layout"] == "alert", v)
+    d.send("prompt", turn="t5")
+    check("until you carry on", d.see()["title"] == "Working", d.see())
+    d.send("error", turn="t5", error="rate_limit")
+    check("or for 15 minutes", d.wait(15 * MIN, 1000)["scene"] == "idle")
+    d.send("prompt", turn="t6"); d.send("finished", turn="t6", tasks=2)
+    check("a finish with background work is still a finish", d.see()["title"] == "Finished" and d.see()["cards"][0]["title"] == "Finished", d.see())
+    v = d.wait(5 * MIN, 1000)
+    check("then shows as working", (v["title"], v["detail"], v["layout"], v["cards"][0]["title"]) == ("Working", "2 tasks still running", "one", "Working"), v)
+    d.send("finished", turn="t7")
+    check("until that ends too", d.wait(71 * SEC)["scene"] == "idle", d.see())
+    d.send("prompt", turn="t8"); d.send("finished", turn="t8", tasks=1)
+    check("background work that never ends goes after 30 minutes", d.wait(29 * MIN, 1000)["title"] == "Working" and d.wait(1 * MIN, 1000)["scene"] == "idle")
+    d.send("prompt", turn="t9"); d.wait(31 * MIN, 1000)
+    check("so does a session that went silent", d.see()["scene"] == "idle")
+    d.send("batch_done", turn="t9")
+    check("but it comes back when it speaks", d.see()["title"] == "Working")
+    d.send("approval", turn="t9")
+    check("a request outlasts them all", d.wait(3 * HOUR, 5000)["scene"] == "needs_you")
+    d = Desk(keep_minutes=15); d.send("prompt"); d.send("finished")
+    check("the setting keeps a finish longer", d.wait(15 * MIN, 1000)["title"] == "Finished" and d.wait(11 * SEC)["scene"] == "idle")
 
 
 def testing():
@@ -264,7 +302,7 @@ def forgetting():
     d.send("prompt", "crashed"); d.send("approval", "waiting"); d.send("prompt", "done"); d.send("finished", "done")
     d.wait(6 * MIN, 1000); d.send("batch_done", "nothing-known", agent="x")
     d.t += 2 * HOUR
-    check("a crashed session goes after two hours; a request stays", d.see()["scene"] == "needs_you")
+    check("a crashed session goes; a request stays", d.see()["scene"] == "needs_you")
     d.t += 6 * HOUR
     check("but not for ever", d.see()["scene"] == "idle")
 
@@ -334,9 +372,9 @@ def safety():
     for bad in ({"brightness": 200}, {"flash": "strobe"}, {"quiet_from": "25:00"}, {"keep_minutes": 7}, {"name": "  "}, {"timezone": ""}):
         s = d.post("/api/v1/settings", {"name": "Changed", **bad} if "name" not in bad else bad)
         check(f"bad setting refused in words: {bad}", s[0] == 400 and s[1]["message"] and "Changed" not in d.c.request(d.t, "GET", "/api/v1/status")[1].decode(), s)
-    d.post("/api/v1/settings", {"name": "Desk", "flash": "gentle", "keep_minutes": 60})
+    d.post("/api/v1/settings", {"name": "Desk", "flash": "gentle", "keep_minutes": 15})
     s = json.loads(Desk(saved=d.c.saved()).c.request(0, "GET", "/api/v1/status")[1])["settings"]
-    check("settings survive a restart", (s["name"], s["flash"], s["keep_minutes"]) == ("Desk", "gentle", 60), s)
+    check("settings survive a restart", (s["name"], s["flash"], s["keep_minutes"]) == ("Desk", "gentle", 15), s)
 
 
 def nonsense():
@@ -371,4 +409,4 @@ def nonsense():
 
 
 if __name__ == "__main__":
-    run(life_of_a_turn, testing, needing_you, several, together, out_of_order, helpers, how_many, flashing, forgetting, connecting, whole, safety, nonsense)
+    run(life_of_a_turn, clearing, testing, needing_you, several, together, out_of_order, helpers, how_many, flashing, forgetting, connecting, whole, safety, nonsense)

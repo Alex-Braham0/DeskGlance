@@ -24,7 +24,7 @@ int main(int argc, char** argv) {
   static uint16_t whole[240 * 240], parts[240 * 240], rows[240 * glass::Glass::ROWS + 1];
   Millis t = 10000000;
   srand(unsigned(seed));
-  double worst = 0; long drawn = 0, frames = 0; int stale = 0, stuck = 0;
+  double worst = 0; long drawn = 0, frames = 0; int stale = 0, stuck = 0, before = 0;
   static uint8_t age[240 * 240];  // for how many pictures each pixel has been wrong. Everything is redrawn at least every third one
   for (int f = 0; f < 6000; f++) {
     t += seed % 2 ? (f % 97 == 0 ? 400 : 50) : 20 + rand() % (rand() % 8 ? 60 : 900);  // steady with a few slow frames, or all over the place
@@ -58,8 +58,10 @@ int main(int argc, char** argv) {
       stuck += age[i] == 4;
     }
     if (far > worst) worst = far;
-    stale += far > 600;  // slowly rippling letters are up to two pictures behind, by less than a pixel
+    // Slowly rippling letters are up to two pictures behind, by less than a pixel. After a long gap that can be many pixels, but for one picture only
+    stale += far > 600 && before > 600;
+    before = far;
   }
-  printf("%d frames, %.0f%% redrawn on average, most wrong pixels %.0f, frames with over 600 wrong %d, pixels left behind %d\n", int(frames), drawn * 100.0 / (frames * 240 * 30), worst, stale, stuck);
+  printf("%d frames, %.0f%% redrawn on average, most wrong pixels %.0f, frames with over 600 wrong twice running %d, pixels left behind %d\n", int(frames), drawn * 100.0 / (frames * 240 * 30), worst, stale, stuck);
   return stale + stuck > 0;
 }

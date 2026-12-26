@@ -21,6 +21,7 @@ struct Session {
   std::string computer, id, project, activity, error;  // activity: "" while thinking
   State state = State::Working;
   int tasks = 0;
+  bool busy() const { return state == State::Working || (state == State::Finished && tasks > 0); }  // its background work goes on
   Millis since = 0, updated = 0;  // when this state or turn began; when we last heard anything
   std::vector<Wait> waits;
 

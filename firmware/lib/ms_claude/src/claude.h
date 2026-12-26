@@ -38,7 +38,7 @@ class Claude : public Product {
 
  private:
   struct Moment { std::string computer, id; Millis at; };  // a finish or error waiting for its turn on screen
-  struct Settings { FlashStyle flash = FlashStyle::On; bool quiet = false; int from = 22 * 60, to = 7 * 60, keep = 15; };
+  struct Settings { FlashStyle flash = FlashStyle::On; bool quiet = false; int from = 22 * 60, to = 7 * 60, keep = 1; };
   bool quietNow() const;
   std::string nameOf(const std::string& computer) const;
   void fill(const Session& s, Millis now);

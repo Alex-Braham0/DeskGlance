@@ -44,11 +44,14 @@ static std::string clockwork(Millis ms) {  // 4:35, or 1h 5m
   else snprintf(b, sizeof b, "%ldh %ldm", t / 3600, t / 60 % 60);
   return b;
 }
-static Card card(const Session& s, Millis now) {
+static std::string tasks(int n) { return std::to_string(n) + (n == 1 ? " task" : " tasks"); }
+static Card card(const Session& s, Millis now, bool finish) {  // finish: its moment, large on the screen
   Card c;
   c.name = s.project.empty() ? "Your project" : s.project;
   if (!s.waits.empty()) { c.title = "Needs you"; c.tone = Tone::Ask; c.icon = Icon::Ask; }
-  else switch (s.state) {
+  else if (s.state == Session::State::Finished && s.busy() && !finish) {
+    c.title = "Working"; c.note = tasks(s.tasks) + " still running"; c.brief = tasks(s.tasks); c.act = Act::Tool; c.number = clockwork(now - s.since);
+  } else switch (s.state) {
     case Session::State::Working: c.title = "Working"; c.note = doing(s.activity); c.brief = brief(s.activity); c.act = act(s.activity); c.number = clockwork(now - s.since); break;
     case Session::State::Finished: c.title = "Finished"; c.tone = Tone::Good; c.icon = Icon::Tick; break;
     case Session::State::Stopped: c.title = "Stopped"; c.tone = Tone::Calm; c.icon = Icon::Stop; break;
@@ -137,7 +140,7 @@ const char* Claude::changeSettings(JsonObjectConst in) {
   if (!in["quiet_to"].isNull()) s.to = minutes(in["quiet_to"] | "");
   if (s.from < 0 || s.to < 0) return "Quiet hours need times such as 22:00.";
   if (!in["keep_minutes"].isNull()) s.keep = in["keep_minutes"] | 0;
-  if (s.keep != 5 && s.keep != 15 && s.keep != 60) return "Finished sessions can stay for 5, 15 or 60 minutes.";
+  if (s.keep != 1 && s.keep != 5 && s.keep != 15) return "Finished sessions can stay for 1, 5 or 15 minutes.";
   Settings old = settings_;
   settings_ = s;
   JsonDocument doc;
@@ -171,8 +174,8 @@ void Claude::fill(const Session& s, Millis now) {
   switch (s.state) {
     case Session::State::Working: view_.title = "Working"; view_.detail = doing(s.activity); break;
     case Session::State::Finished:
-      view_.title = "Finished";
-      view_.detail = s.tasks == 0 ? "" : std::to_string(s.tasks) + (s.tasks == 1 ? " task still running" : " tasks still running");
+      view_.title = s.busy() && shown_.id.empty() ? "Working" : "Finished";
+      view_.detail = s.tasks == 0 ? "" : tasks(s.tasks) + " still running";
       break;
     case Session::State::Stopped: view_.title = "Stopped"; view_.detail = "You stopped it"; break;
     case Session::State::Failed: view_.title = "Error"; view_.detail = reason(s.error); break;
@@ -180,7 +183,7 @@ void Claude::fill(const Session& s, Millis now) {
 }
 
 const View& Claude::update(Millis now) {
-  sessions_.expire(now, settings_.keep * Millis(60000));
+  sessions_.expire(now, settings_.keep * Millis(60000) + MOMENT);  // its large moment comes first
   view_ = View();
   view_.dim = quietNow();
 
@@ -254,7 +257,7 @@ const View& Claude::update(Millis now) {
 
 // Everything active, for the design to draw
 void Claude::lay(const Session* main, Millis now) {
-  auto put = [&](const Session& s) { show_.cards.push_back(card(s, now)); };
+  auto put = [&](const Session& s) { show_.cards.push_back(card(s, now, &s == main && !shown_.id.empty())); };
   if (view_.scene == Scene::Test) {
     show_.layout = Show::Layout::Alert;
     show_.occasion = Show::Occasion::Linked;
@@ -274,10 +277,10 @@ void Claude::lay(const Session* main, Millis now) {
     show_.layout = Show::Layout::Alert;
     show_.cards[0].note = view_.detail;
     if (need > 1 && !main->waits.empty()) show_.cards[0].title = std::to_string(need) + " need you";
-  } else if (all.size() > 1) show_.layout = Show::Layout::List;
-  else if (all[0].state == Session::State::Working) show_.layout = Show::Layout::One;
+  } else if (all.size() > 1 || (all[0].state == Session::State::Finished && !all[0].busy())) show_.layout = Show::Layout::List;  // a finish is large only once
+  else if (all[0].busy()) show_.layout = Show::Layout::One;
   else if (all[0].state == Session::State::Stopped) { show_.title = "Stopped"; show_.note = show_.cards[0].name; }
-  else show_.layout = Show::Layout::Alert;  // stays up, without flashing
+  else show_.layout = Show::Layout::Alert;  // an error stays up, without flashing
 }
 
 void Claude::describe(JsonObject out) const {

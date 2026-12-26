@@ -12,7 +12,7 @@ from test_virtual import connect, post, send, shows, state, update
 from virtual import SLOTS, Virtual, program
 
 NAMES = {"glass": "Liquid Glass", "desktop": "Y2K Desktop"}
-SETTINGS = {"name": "Desk", "brightness": 44, "timezone": "CET-1CEST,M3.5.0,M10.5.0/3", "flash": "gentle", "quiet": True, "quiet_from": "21:30", "quiet_to": "06:15", "keep_minutes": 60}
+SETTINGS = {"name": "Desk", "brightness": 44, "timezone": "CET-1CEST,M3.5.0,M10.5.0/3", "flash": "gentle", "quiet": True, "quiet_from": "21:30", "quiet_to": "06:15", "keep_minutes": 15}
 
 
 def kept(v):
