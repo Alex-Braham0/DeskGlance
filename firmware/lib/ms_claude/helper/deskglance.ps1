@@ -48,7 +48,13 @@ function Send-All($list, [string]$field, [string]$path, [string]$body, [int]$wai
     if ($r.stream) {
       try {
         $r.stream.ReadTimeout = [Math]::Max(200, $wait - $clock.ElapsedMilliseconds)
-        $text = (New-Object IO.StreamReader $r.stream, $Utf8).ReadToEnd()
+        $got = New-Object IO.MemoryStream; $part = New-Object byte[] 4096
+        while (($n = $r.stream.Read($part, 0, 4096)) -gt 0) {  # the screen may never hang up, so stop at the length it gives
+          $got.Write($part, 0, $n)
+          $raw = [Text.Encoding]::GetEncoding(28591).GetString($got.ToArray())  # one letter for each byte
+          if ($raw -match '(?s)^.*?\r\nContent-Length: (\d+)\r\n.*?\r\n\r\n(.*)$' -and $Matches[2].Length -ge [int]$Matches[1]) { break }
+        }
+        $text = $Utf8.GetString($got.ToArray())
         if ($text -match '(?s)^HTTP/1\.\d (\d{3}).*?\r\n\r\n(.*)$') { $r.status = [int]$Matches[1]; $r.body = $Matches[2] }
         if ($r.clock.id -and $r.body -notlike "*`"clock`":`"$($r.clock.id)`"*") { $r.status = 0 }  # something else has that address now
       } catch {}

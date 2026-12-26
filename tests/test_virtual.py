@@ -1,9 +1,10 @@
 """The real firmware on simulated clocks: starting, connecting, updating, crashing and recovering.
-    .venv/Scripts/python tests/test_virtual.py [desktop] [new] [story refuse updates page quick second strangers factory setup starts soak]
+    .venv/Scripts/python tests/test_virtual.py [desktop] [new] [story helper refuse updates page quick second strangers factory setup starts soak]
 "desktop" tests the Y2K Desktop instead of Liquid Glass, "new" the 1,536 KB layout instead of the factory's.
 Each part uses its own clocks, so parts can run side by side."""
-import hashlib, json, os, random, sys, time
+import hashlib, json, os, random, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from check import check, run
 import virtual
 from virtual import ADDRESS, HERE, Virtual, patched, program
@@ -189,6 +190,37 @@ def state(v):
     return json.loads(v.request("GET", "/api/v1/wifi/state")[1])
 
 
+def helper():
+    """The real Windows helper against the real web server, which keeps a connection open after answering. The pretend screen doesn't."""
+    if os.name != "nt": return
+    v = Virtual("helper")
+    folder = Path(tempfile.mkdtemp(prefix="deskglance-"))
+    env = {**{k: x for k, x in os.environ.items() if not k.startswith("CLAUDE")}, "CLAUDE_CONFIG_DIR": str(folder)}
+    def powershell(file, *more, stdin=b""):
+        began = time.time()
+        p = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(file), *more], input=stdin, capture_output=True, env=env, timeout=60)
+        return (p.stdout + p.stderr).decode("utf-8", "replace"), time.time() - began
+    try:
+        check("helper: the screen starts", v.ready(), v.lines[-10:])
+        code = post(v, "/api/v1/code")[1]["code"]
+        file = folder / "connect.ps1"  # as a browser saves it, but with the address that leads to the simulated screen
+        file.write_bytes(v.request("GET", f"/connect/{code}.ps1")[1].replace(f" connect {ADDRESS} ".encode(), f" connect 127.0.0.1:{v.port} ".encode()))
+        said, took = powershell(file)
+        check("helper: it connects, and says so", "Connected to DeskGlance" in said, said)
+        check("helper: without waiting for the screen to hang up", took < 8, took)
+        check("helper: Claude Code's settings now use it", "deskglance.ps1" in (folder / "settings.json").read_text() if (folder / "settings.json").exists() else False)
+        script = folder / "deskglance/deskglance.ps1"
+        event = {"session_id": "s1", "prompt_id": "t1", "cwd": "/x/demo", "hook_event_name": "UserPromptSubmit"}
+        powershell(script, stdin=json.dumps(event).encode())
+        check("helper: an event shows on the screen", shows(v, "Working"), v.screen())
+        check("helper: and the screen isn't taken for switched off", not list(folder.glob("deskglance/clocks/*.off")))
+        said, _ = powershell(script, "disconnect")
+        check("helper: it disconnects", "Disconnected" in said and not json.loads(v.request("GET", "/api/v1/status")[1])["computers"], said)
+    finally:
+        v.off()
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def quick():
     """A second update straight after the first, before it has finished proving itself."""
     v = updated("quick", "v2")
@@ -359,5 +391,5 @@ def long():
 
 
 if __name__ == "__main__":
-    parts = dict(story=story, refuse=refuse, updates=updates, page=page, setup=setup, quick=quick, second=second, strangers=strangers, starts=starts, soak=soak, factory=factory, factory_page=factory_page, long=long)
-    run(*(parts[a] for a in virtual.choose(sys.argv[1:]) or ["story", "refuse", "updates", "page", "quick", "second", "strangers", "setup", "starts", "soak"]))
+    parts = dict(story=story, helper=helper, refuse=refuse, updates=updates, page=page, setup=setup, quick=quick, second=second, strangers=strangers, starts=starts, soak=soak, factory=factory, factory_page=factory_page, long=long)
+    run(*(parts[a] for a in virtual.choose(sys.argv[1:]) or ["story", "helper", "refuse", "updates", "page", "quick", "second", "strangers", "setup", "starts", "soak"]))

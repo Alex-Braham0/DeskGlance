@@ -34,7 +34,7 @@ The pretend screen above is only our code. This one is the real firmware, starti
 |---|---|
 | Build it, with each design | In PowerShell, in `firmware\device`: `..\..\.venv\Scripts\pio run -e virtual -e virtual_desktop` |
 | Watch one start | `.venv\Scripts\python tests\virtual.py` |
-| Test it | `.venv\Scripts\python tests\test_virtual.py` |
+| Test it | `.venv\Scripts\python tests\test_virtual.py`. Its `helper` part runs the real Windows script against the real web server |
 | Test rescue mode: a version that keeps crashing must still be replaceable, about 6 minutes | `.venv\Scripts\python tests\test_rescue.py` |
 | Swap one design for the other and back, about 75 seconds | `.venv\Scripts\python tests\test_swap.py`. Add `undo` for a new design whose page doesn't answer, about 3 minutes |
 | Count the drawing work, and see where it goes | `tests\speed.py`, `tests\profile.py 0` (scenes 0 to 8) |
