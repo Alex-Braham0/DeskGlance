@@ -123,24 +123,22 @@ def never_in_the_way():
     file.write_text(file.read_text().replace(f"address={clock.address}", "address=10.255.255.1"), newline="")  # swallows everything, like a clock that is unplugged
     (sessions["hooks that do nothing"][0] / "settings.json").write_text(json.dumps({"hooks": {e: [{"hooks": [{"type": "command", "command": "exit 0", "async": True}]}]
         for e in ("UserPromptSubmit", "PreToolUse", "PostToolBatch", "Stop")}}))
-    for what, pause, limit in (("five steps at a real pace", "wait 0.8\n", 0.5), ("five instant steps, which never happens", "", None)):
-        times = {}
-        for name, (config, project) in sessions.items():
-            s = claude_code.Session(api, config, project)
-            s.prompt("say warm up")
-            took = []
-            for _ in range(3):
-                t = time.time()
-                s.prompt((pause + 'tool Read {"file_path":"a.txt"}\n') * 5 + "say x")
-                took.append(time.time() - t)
-                time.sleep(0.6)
-            times[name] = statistics.median(took)
-            s.close()
-        print(f"  {what}: " + ", ".join(f"{k} {v:.2f} s" for k, v in times.items()), flush=True)
-        if limit:
-            for name in ("clock on", "clock off"):
-                check(f"Claude isn't held up ({name})", times[name] < times["no hooks"] + limit, times)
-            check("the clock heard every finish", sum(b'"finished"' in b for _, _, b in clock.heard) == 4)
+    times = {}
+    for name, (config, project) in sessions.items():
+        s = claude_code.Session(api, config, project)
+        s.prompt("say warm up")
+        took = []
+        for _ in range(3):
+            t = time.time()
+            s.prompt('wait 0.8\ntool Read {"file_path":"a.txt"}\n' * 5 + "say x")
+            took.append(time.time() - t)
+            time.sleep(0.6)
+        times[name] = statistics.median(took)
+        s.close()
+    print("  five steps at a real pace: " + ", ".join(f"{k} {v:.2f} s" for k, v in times.items()), flush=True)
+    for name in ("clock on", "clock off"):
+        check(f"Claude isn't held up ({name})", times[name] < times["no hooks"] + 0.5, times)
+    check("the clock heard every finish", sum(b'"finished"' in b for _, _, b in clock.heard) == 4)
 
 
 if __name__ == "__main__":

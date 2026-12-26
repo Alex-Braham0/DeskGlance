@@ -4,8 +4,7 @@
 Build first, in firmware/device: pio run -e virtual -e virtual_trial -e virtual_trial_desktop, and the installer's "virtual" (see test_installer.py).
 Our own firmware stands in for the factory's. The simulator can't restart into a different program: see tests/README.md."""
 import random, re, struct, sys, time
-from concurrent.futures import ThreadPoolExecutor
-from check import check, run
+from check import check, run, together
 from test_virtual import connect, post, send, shows, state
 from virtual import ADDRESS
 from virtual_installer import FACTORY_RUNS, FACTORY_SLOT_2, NEW, PROJECT, SLOT_1, SLOT_2, Box, crc, firmware, marked, seal, storage
@@ -17,6 +16,7 @@ SETTINGS, CHOICE = 0x9000, 0xE000  # the shared settings area, then the choice o
 
 
 def trial(name, fault="none", **more):
+    more.setdefault("fast", True)
     app = marked((BUILT / "firmware.bin").read_bytes(), b"DESKGLANCE-FAULT:", fault)
     return Box(f"trial-{DESIGN}-{name}", app=app, **more)
 
@@ -34,7 +34,7 @@ def ends(v, name):
     v.off()
     check(f"{name}: not a byte changed", not changes(v), changes(v))
     v.mark = len(v.lines)
-    v.on()
+    v.on(once=False)
     check(f"{name}: the original program starts next", v.started(FACTORY_RUNS) and v.ready() and not v.find(TRIAL_RUNS, v.mark), v.lines[-10:])
     v.off()
 
@@ -59,7 +59,7 @@ def use():
         time.sleep(3)
         send(v, key, "approval")
         check("use: and it still works after that", shows(v, "Needs you"), v.screen())
-        time.sleep(33)  # past the times when the normal version saves something
+        check("use: it runs on, past the times when the normal version saves something", v.up(65))
         check("use: one start, no restarts", len(v.find(TRIAL_RUNS)) == 1)
         ends(v, "use")
     finally:
@@ -87,7 +87,7 @@ def refuse():
 def pulls():
     """The plug pulled as it starts. Before the way back is set, the trial simply starts once more."""
     def one(i):
-        v = trial(f"pull-{i}")
+        v = trial(f"pull-{i}", fast=False)  # so that the plug is pulled at about the moment meant
         try:
             if i:
                 time.sleep(random.Random(i).random() * 1.5)
@@ -106,17 +106,17 @@ def pulls():
             return "trial once more" if again else "original"
         finally:
             v.off()
-    with ThreadPoolExecutor(2) as pool:
-        print("  pulled as it starts, next came:", list(pool.map(one, range(6))), flush=True)
+    came = {}
+    def keep(i): came[i] = one(i)
+    together(*((keep, i) for i in range(6)), at_once=2)
+    print("  pulled as it starts, next came:", [came.get(i) for i in range(6)], flush=True)
 
 
 def breaks(name, fault, seconds):
-    v = trial(name, fault, more=["-no-reboot"])  # so the storage can be looked at as the crash left it
+    v = trial(name, fault, once=True)  # so the storage can be looked at as the crash left it
     try:
         check(f"{name}: the way back is set first", v.wait("HOME 0", 20), v.lines[-10:])
-        end = time.time() + seconds
-        while v.process.poll() is None and time.time() < end: time.sleep(0.1)
-        check(f"{name}: the chip restarts", v.process.poll() is not None, v.lines[-10:])
+        check(f"{name}: the chip restarts", v.left(seconds), v.lines[-10:])
         check(f"{name}: for the expected reason", v.find("STUCK" if fault == "freeze" else "Guru Meditation|abort"), v.lines[-10:])
         ends(v, name)
     finally:
@@ -124,8 +124,7 @@ def breaks(name, fault, seconds):
 
 
 def crash():
-    with ThreadPoolExecutor(2) as pool:
-        for f in [pool.submit(breaks, n, n, 40) for n in ("crash-at-start", "crash", "design-draw", "claude-made")]: f.result()
+    together(*((breaks, n, n, 40) for n in ("crash-at-start", "crash", "design-draw", "claude-made")), at_once=2)
 
 
 def freeze():

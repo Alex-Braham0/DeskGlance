@@ -3,9 +3,8 @@
 "desktop" tests the Y2K Desktop instead of Liquid Glass, "new" the 1,536 KB layout instead of the factory's.
 Each part uses its own clocks, so parts can run side by side."""
 import hashlib, json, os, random, shutil, subprocess, sys, tempfile, time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from check import check, run
+from check import check, run, together
 import virtual
 from virtual import ADDRESS, HERE, Virtual, patched, program
 
@@ -49,6 +48,15 @@ def update(v, data, how=""):
         return status, json.loads(out)
     except OSError as e:
         return 0, {"message": repr(e)}
+
+
+def settled(v, seconds=60):
+    """Waits until a new version has proved itself."""
+    end = time.time() + seconds
+    while time.time() < end:
+        if not state(v)["trial"]: return True
+        time.sleep(0.2)
+    return False
 
 
 def story():
@@ -130,7 +138,7 @@ def updated(name, fault, bootloader=None):
     ok = v.ready()
     if ok:
         post(v, "/api/v1/settings", {"brightness": 44})
-        ok = v.wait(r"HEALTH up=(6[1-9]|[7-9]\d)", 90) if fault == "v2" else ok
+        ok = settled(v) if fault == "v2" else ok
         status, got = update(v, program(fault))
         ok = status == 200
         check(f"{name}: the update is accepted", ok, (status, got))
@@ -159,7 +167,7 @@ def good(name, bootloader=None):
     v = updated(name, "v2", bootloader)
     try:
         check(f"{name}: the new program runs", v.wait(r"START slot=app1 .*fault=v2 ", 30) and v.ready(), v.lines[-10:])
-        time.sleep(45)  # long enough to prove itself
+        check(f"{name}: it proves itself", settled(v), state(v))
         v.off(); v.on()
         check(f"{name}: it is kept after a power cut", v.ready() and v.starts()[-1][0] == "app1", v.starts())
         check(f"{name}: with the settings", name_of(v) == 44)
@@ -170,12 +178,6 @@ def good(name, bootloader=None):
         check(f"{name}: 'go back' works", v.wait(r"START slot=app0", 30, n) and v.ready())
     finally:
         v.off()
-
-
-def together(*jobs):
-    with ThreadPoolExecutor(5) as pool:
-        for f in [pool.submit(*j) for j in jobs]:
-            f.result()
 
 
 def updates():
@@ -231,8 +233,7 @@ def quick():
         status, got = update(v, program("v3"))
         check("quick: another update is accepted at once", status == 200, (status, got))
         check("quick: and runs", v.wait(r"START slot=app0 .*fault=v3 ", 30) and v.ready(), v.lines[-10:])
-        time.sleep(35)
-        check("quick: and is approved", not state(v)["trial"], state(v))
+        check("quick: and is approved", settled(v), state(v))
     finally:
         v.off()
 
@@ -265,9 +266,9 @@ def stranger(name, other, fault, bootloader=None):
     try:
         # It says "Update undone" only if it did switch. Both faults are over their trial by now, with nowhere to go
         if crashes:
-            check(f"{name}: it crashes 3 times and rescue mode takes over", v.wait(r"HEALTH up=1\d", 90) and len(v.starts()) == 4, v.starts())
+            check(f"{name}: it crashes 3 times and rescue mode takes over", v.wait("^RESCUE", 90) and v.up(10) and len(v.starts()) == 4, v.starts())
         else:
-            check(f"{name}: it is up, without Wi-Fi", v.wait(r"HEALTH up=(6[5-9]|7\d)", 110), v.lines[-5:])
+            check(f"{name}: it is up, without Wi-Fi", v.up(65), v.lines[-5:])
         check(f"{name}: its page works", works())
         status, got = post(v, "/api/v1/previous")
         check(f"{name}: 'go back' says there is nothing", status == 400 and "no previous" in got["message"], (status, got))
@@ -275,7 +276,7 @@ def stranger(name, other, fault, bootloader=None):
         n = len(v.starts())
         v.off(); v.on()
         if crashes:  # it crashes afresh each time it is switched on
-            v.wait(r"HEALTH up=1\d", 90, len(v.lines))
+            v.wait("^RESCUE", 90, len(v.lines)); v.up(10)
         check(f"{name}: a power cut doesn't switch either", works(), v.starts())
         check(f"{name}: it only ever ran from its own slot", {s[0] for s in v.starts()} == {"app1"} and len(v.starts()) == n + (4 if crashes else 1), v.starts())
         check(f"{name}: the other program is untouched", v.stored(0) == keep)
@@ -329,8 +330,7 @@ def setup():
     v = Virtual("setup")
     try:
         for i in range(3):
-            check(f"start {i + 1} is normal", v.wait(rf"HEALTH", 20, 0) and "setup" not in v.screen().lower(), v.screen())
-            time.sleep(1)
+            check(f"start {i + 1} is normal", v.wait(r"HEALTH", 20) and "setup" not in v.screen().lower(), v.screen())
             v.off(); v.lines.clear(); v.on()
         check("off and on 4 times quickly opens setup", shows(v, "Wi-Fi setup", 20), v.screen())
         status, _ = v.request("GET", "/generate_204", host="connectivitycheck.gstatic.com")
@@ -346,14 +346,14 @@ def setup():
             check(f"{wrong}: so does the page", s["problem"] == wrong and not s["online"] and not s["trying"], s)
         post(v, "/api/v1/wifi", {"name": "Home", "password": "right password"})
         check("then the right one joins", shows(v, "Open " + ADDRESS, 10) and state(v)["online"], v.screen())
-        v.wait(r"HEALTH up=3[1-9]", 60)
+        v.up(31)
         v.off(); v.lines.clear(); v.on()
         check("after 30 s that count starts again", shows(v, ADDRESS, 30) and "setup" not in v.screen().lower(), v.screen())
         post(v, "/api/v1/settings", {"password": "forgotten one"})
         check("a password locks the page", v.request("GET", "/wifi")[0] == 401)
         for _ in range(3):
             v.off(); v.lines.clear(); v.on()
-            v.wait(r"HEALTH", 20); time.sleep(1)
+            v.wait(r"HEALTH", 20)
         check("off and on 4 times also removes a forgotten password", shows(v, "Wi-Fi setup", 20) and v.request("GET", "/wifi")[0] == 200, v.screen())
     finally:
         v.off()
@@ -376,35 +376,36 @@ def starts():
         finally:
             v.off()
         return good, v.find(r"Guru|abort|panic"), slowest
-    with ThreadPoolExecutor(5) as pool:
-        got = list(pool.map(ten, range(5)))
-    check("all 50 starts work", sum(g[0] for g in got) == 50, [g[0] for g in got])
+    got = [("missing", [1], 0)] * 5
+    def keep(i): got[i] = ten(i)
+    together(*((keep, i) for i in range(5)))
+    check("all 50 starts work", [g[0] for g in got] == [10] * 5, [g[0] for g in got])
     check("none crashed", not any(g[1] for g in got), got)
     print(f"  slowest start: page answering after {max(g[2] for g in got):.1f} s", flush=True)
 
 
-def soak(seconds=60):
+def soak(seconds=0, events=1500):
     v = Virtual("soak")
     r = random.Random(5)
     try:
         check("it starts", v.ready())
         keys = [connect(v, f"PC{i}", f"m{i}") for i in range(8)]
-        end, sent, bad = time.time() + seconds, 0, 0
-        events = ["prompt", "tool", "batch_done", "question", "approval", "finished", "error", "stopped", "helper_done", "ended"]
-        while time.time() < end:
+        began, sent, bad = time.time(), 0, 0
+        kinds = ["prompt", "tool", "batch_done", "question", "approval", "finished", "error", "stopped", "helper_done", "ended"]
+        while time.time() < began + seconds or sent < events:
             for _ in range(20):
-                s = send(v, r.choice(keys), r.choice(events), f"s{r.randrange(40)}", activity=r.choice(["command", "edit", "web"]), project="p" * r.randrange(1, 40))
+                s = send(v, r.choice(keys), r.choice(kinds), f"s{r.randrange(40)}", activity=r.choice(["command", "edit", "web"]), project="p" * r.randrange(1, 40))
                 sent, bad = sent + 1, bad + (s != 200)
             v.request("GET", r.choice(["/", "/api/v1/status", "/wifi"]))
             post(v, "/api/v1/settings", {"brightness": r.randrange(20, 90)})
-        time.sleep(6)
+        v.wait(r"HEALTH", 10, len(v.lines))
         free = [(int(m[1]), int(m[2]), int(m[3]), int(m[4]), int(m[5])) for _, m in v.find(r"HEALTH up=(\d+) free=(\d+) lowest=(\d+) largest=(\d+) stack=(\d+)")]
         check("every event is accepted", bad == 0, (bad, sent))
         check("it never restarts", len(v.starts()) == 1, v.starts())
         third = len(free) // 3
         average = lambda x: sum(f[1] for f in x) / len(x)
         check("free memory doesn't keep falling", average(free[-third:]) > average(free[third:2 * third]) - 3000, free)
-        print(f"  {sent} events in {seconds} s; free memory {[f[1] for f in free]}, lowest ever {free[-1][2]}, main stack to spare {free[-1][4]}", flush=True)
+        print(f"  {sent} events in {time.time() - began:.0f} s; free memory {[f[1] for f in free]}, lowest ever {free[-1][2]}, main stack to spare {free[-1][4]}", flush=True)
     finally:
         v.off()
 

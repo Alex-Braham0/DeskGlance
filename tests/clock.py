@@ -27,7 +27,7 @@ def build():
     if not arduino_json.is_dir():
         sys.exit("ArduinoJson not found. Fetch it once: .venv/Scripts/python firmware/tools/get_libraries.py")
     OUT.mkdir(exist_ok=True)
-    for old in made:
+    for old in [*made, *(f for f in OUT.glob("clock-*.pdb") if not f.with_suffix(".dll").exists())]:
         try: old.unlink()
         except OSError: pass  # another clock is using it
     cxx = [sys.executable, "-m", "ziglang", "c++", "-std=c++17", "-O1", "-Wall", "-Wextra", "-fno-exceptions", "-fsanitize=undefined",
@@ -135,7 +135,7 @@ class Served(Clock):
         self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)  # this PC only
         self.server.daemon_threads = True
         self.server.handle_error = lambda *_: None  # a sender hanging up early is normal
-        self.started, self.heard, self.screens, self.running = time.monotonic(), [], [], True
+        self.started, self.heard, self.screens, self.running, self.full = time.monotonic(), [], [], True, False  # full: pretend it can save nothing
         super().__init__(lib, id, f"127.0.0.1:{self.server.server_address[1]}", self.kept, look)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         threading.Thread(target=self.run, daemon=True).start()
@@ -153,7 +153,7 @@ class Served(Clock):
     def run(self):
         while self.running:
             t = datetime.now()
-            self.set(t.hour * 60 + t.minute)
+            self.set(t.hour * 60 + t.minute, self.full)
             s = self.step(self.now())
             key = (s["scene"], s["project"], s["detail"], s["waiting"])
             if not self.screens or self.screens[-1][1] != key:

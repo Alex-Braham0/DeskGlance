@@ -382,6 +382,77 @@ def safety():
     check("settings survive a restart", (s["name"], s["flash"], s["keep_minutes"]) == ("Desk", "gentle", 15), s)
 
 
+def words():
+    """Every kind of activity, request and error is said in plain words, in full and in short."""
+    d = Desk()
+    d.send("prompt")
+    for activity, says, wants in (("command", "Running a command", "Wants to run a command"), ("read", "Reading files", "Wants to read files"), ("edit", "Editing files", "Wants to edit files"),
+                                  ("web", "Searching the web", "Wants to use the web"), ("helper", "Using a helper", "Wants to use a tool"), ("other", "Using a tool", "Wants to use a tool")):
+        d.send("tool", activity=activity)
+        check(f"{activity}, at work", d.see()["detail"] == says, d.see())
+        d.send("approval", activity=activity)
+        check(f"{activity}, asking", d.see()["detail"] == wants, d.see())
+        d.wait(100); d.send("batch_done"); d.wait(100)
+    for n, (error, says, short) in enumerate((("rate_limit", "Usage limit reached", "Usage limit"), ("billing_error", "Billing problem", "Billing"), ("account_on_hold", "Billing problem", "Billing"),
+            ("authentication_failed", "Sign in again", "Sign in"), ("oauth_org_not_allowed", "Sign in again", "Sign in"), ("cloud_credential_error", "Sign in again", "Sign in"),
+            ("server_error", "Claude is having trouble", "Try later"), ("max_output_tokens", "The reply got too long", "Too long"), ("model_not_found", "Model not found", "No model"), ("new_kind", "Stopped by an error", "Error"))):
+        d.send("prompt", turn=f"e{n}"); d.send("error", turn=f"e{n}", error=error)
+        v = d.see()
+        check(f"the error {error}", (v["detail"], v["cards"][0]["title"]) == (says, short), v)
+        d.wait(11 * SEC)
+    d = Desk()
+    d.send("prompt"); d.t += 65 * MIN; d.send("tool")
+    check("a long turn is counted in hours", d.see()["cards"][0]["number"] == "1h 5m", d.see())
+
+
+def crowded():
+    """More sessions than there is room for."""
+    d = Desk()
+    d.send("approval", "asks", project="asks")
+    for n in range(12): d.wait(100); d.send("prompt", f"s{n}", project=f"p{n}")
+    names = {c["name"] for c in d.see()["cards"]}
+    check("the quietest makes room, never the one that needs you", len(names) == 12 and "asks" in names and "p0" not in names and "p11" in names, names)
+
+
+def refusals():
+    """What the web address says to requests that make no sense, or come from the wrong place."""
+    d = Desk()
+    r = lambda *a, **k: d.c.request(d.t, *a, **k)
+    bearer = "Bearer " + d.keys["pc"]
+    code = d.post("/api/v1/code")[1]["code"]
+    for what, status, ask in (("an unknown page", 404, ("GET", "/nothing")), ("a page asked for the wrong way", 404, ("POST", "/")), ("removing a computer that isn't there", 404, ("DELETE", "/api/v1/computers?id=nobody")),
+                              ("a helper for an unknown system", 404, ("GET", f"/connect/{code}.exe")), ("a helper with no kind", 404, ("GET", f"/connect/{code}")),
+                              ("settings that aren't settings", 400, ("POST", "/api/v1/settings", b"[1]")), ("broken settings", 400, ("POST", "/api/v1/settings", b"{")), ("a broken pairing", 400, ("POST", "/api/v1/pair", b"{")),
+                              ("a goodbye from a stranger", 401, ("POST", "/api/v1/disconnect", b"{}"))):
+        got = r(*ask)
+        check(f"{what} is refused in words", got[0] == status and json.loads(got[1])["message"], got)
+    check("another website can't connect a computer", r("POST", "/api/v1/pair", {"code": code, "machine": "x"}, origin="http://evil.example")[0] == 403)
+    check("nor its own page's address, as only programs do that", r("POST", "/api/v1/pair", {"code": code, "machine": "x"}, origin="http://" + d.c.address)[0] == 403)
+    check("nor send a computer's goodbye", r("POST", "/api/v1/disconnect", b"{}", bearer, origin="http://evil.example")[0] == 403)
+    for kind in ("ps1", "sh"):
+        check(f"an old {kind} line explains itself", b"expired or was already used" in r("GET", f"/connect/AAAAAA.{kind}")[1])
+    check("a code may be typed with a dash", d.post("/api/v1/pair", {"code": code[:3] + "-" + code[3:], "computer": "Dash", "machine": "m3"})[0] == 200)
+    for value, status in ((4, 400), (5, 200), (100, 200), (101, 400), ("50", 400)):
+        check(f"brightness {value!r}", d.post("/api/v1/settings", {"brightness": value})[0] == status)
+    d.send("prompt")
+    check("a computer's goodbye removes it and its sessions", r("POST", "/api/v1/disconnect", b"{}", bearer)[0] == 200 and d.see()["scene"] == "idle" and d.send("prompt") == 401
+          and [c["name"] for c in json.loads(r("GET", "/api/v1/status")[1])["computers"]] == ["Dash"])
+    after = Desk(saved=d.c.saved())
+    check("also after a restart", [c["name"] for c in json.loads(after.c.request(0, "GET", "/api/v1/status")[1])["computers"]] == ["Dash"])
+
+
+def damaged():
+    """Whatever is in storage, it starts, and can be set up afresh."""
+    whole = Desk(name="Mine").c.saved()
+    for what, saved in (("nonsense", {k: "{nonsense" for k in whole}), ("empty", {k: "" for k in whole}), ("the wrong kinds", {"core": "[1]", "computers": '{"a":1}', "claude": '{"flash":7,"keep_minutes":"x"}'}),
+                        ("half-written computers", {"computers": '[{},{"id":"a","key":"short"},7]'}), ("cut short", {k: v[:len(v) // 2] for k, v in whole.items()})):
+        d = Desk(saved=saved)
+        s = json.loads(d.c.request(d.t, "GET", "/api/v1/status")[1])
+        check(f"{what}: it starts as new", (s["settings"]["name"], s["settings"]["brightness"], s["settings"]["flash"], s["settings"]["keep_minutes"], s["computers"]) == ("DeskGlance", 80, "on", 1, []), s)
+        d.keys["pc"] = d.connect("Again", "m1")
+        check(f"{what}: and works", d.send("prompt") == 200 and d.see()["scene"] == "working")
+
+
 def nonsense():
     rng = random.Random(7)
     d = Desk()
@@ -414,4 +485,4 @@ def nonsense():
 
 
 if __name__ == "__main__":
-    run(life_of_a_turn, clearing, testing, needing_you, several, together, out_of_order, helpers, how_many, flashing, forgetting, connecting, whole, safety, nonsense)
+    run(life_of_a_turn, clearing, testing, needing_you, several, together, out_of_order, helpers, how_many, flashing, forgetting, connecting, whole, safety, words, crowded, refusals, damaged, nonsense)

@@ -4,18 +4,12 @@ Each part has its own simulated screens, so parts can run side by side. With no 
 Whenever a different program takes over, the simulator is switched off and on in place of the chip's own restart (see firmware/installer/README.md)."""
 import hashlib, os, random, re, socket, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
-from check import check, run
+from check import check, run, together
 from virtual import ADDRESS
 from virtual_installer import (CHOSEN_RUNS, FACTORY, FACTORY_RUNS, FACTORY_SLOT_2, HERE, INSTALLER_RUNS, NEW, PROJECT, SLOT_1, SLOT_2, Box, choice,
                                example, firmware, installer, seal, site, storage)
 
 sha = lambda b: hashlib.sha256(b).hexdigest()
-
-
-def together(*jobs):
-    with ThreadPoolExecutor(4) as pool:
-        for f in [pool.submit(*j) for j in jobs]:
-            f.result()
 
 
 def untouched(v, photos=False):
@@ -26,7 +20,7 @@ def untouched(v, photos=False):
 
 def install():
     """The whole way: uploaded on the factory's page, a version chosen and installed, then another one uploaded to that."""
-    v = Box("install", None)
+    v = Box("install", None, once=True)
     try:
         check("the stand-in for the factory program runs", v.ready() and v.started(FACTORY_RUNS))
         status, got = v.json("/api/v1/update", installer())
@@ -168,7 +162,7 @@ def slot1():
 
 
 def leaves(name, fault, seconds, button=False, **more):
-    v = Box(name, fault, **more)
+    v = Box(name, fault, fast=True, **more)
     try:
         check(f"{name}: it starts", v.started(INSTALLER_RUNS))
         if button:
@@ -277,13 +271,13 @@ def rehearsal():
         v.off()
 
 
-def rehearsal_ends(name, fault="none", how=None, seconds=0):
+def rehearsal_ends(name, fault="none", how=None):
     """However a rehearsal ends, even in the middle of something, the next start is the factory program."""
-    v = Box(name, fault, build="virtual_rehearsal")
+    v = Box(name, fault, build="virtual_rehearsal", fast=fault != "none")
     try:
         check(f"{name}: the way back is set before anything else", v.wait("STEP home", 15), v.lines[-10:])
         if how: how(v)
-        time.sleep(seconds)
+        if fault != "none": check(f"{name}: it breaks", v.wait("register dump", 40), v.lines[-10:])
         v.again()
         check(f"{name}: the factory program runs", v.started(FACTORY_RUNS) and v.ready(), v.lines[-10:])
         check(f"{name}: with its table and program as they were", untouched(v))
@@ -312,12 +306,12 @@ def no_way_back():
 
 
 def ways_back():
-    together((rehearsal_ends, "rehearsal-plug-pulled"), (rehearsal_ends, "rehearsal-crash", "crash", None, 5), (rehearsal_ends, "rehearsal-freeze", "freeze", None, 8))
+    together((rehearsal_ends, "rehearsal-plug-pulled"), (rehearsal_ends, "rehearsal-crash", "crash"), (rehearsal_ends, "rehearsal-freeze", "freeze"))
     together((rehearsal_ends, "rehearsal-half-sent", "none", half_sent), (no_way_back,))
 
 
 def setup(name, wifi, words):
-    v = Box(name, wifi=wifi)
+    v = Box(name, wifi=wifi, fast=True)
     try:
         check(f"{name}: it opens its own network", v.wait(r"SCREEN Wi-Fi setup", 70), v.lines[-10:])
         check(f"{name}: a phone looking for the internet is sent to the page", v.request("GET", "/generate_204", host="connectivitycheck.gstatic.com")[0] == 302)

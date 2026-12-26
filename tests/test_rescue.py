@@ -1,12 +1,12 @@
 """Rescue mode on simulated screens: a version that keeps crashing, with none to go back to, must still take another one over Wi-Fi.
     .venv/Scripts/python tests/test_rescue.py [desktop] [each two storage password screen undo]
-Runs with the 1,536 KB layout. All of it takes about 6 minutes, "each" the longest. The faults sit in the design and in the integration (firmware/device/src/faulty.h)."""
+Runs with the 1,536 KB layout. The faults sit in the design and in the integration (firmware/device/src/faulty.h)."""
 import base64, random, re, subprocess, sys, time
 from pathlib import Path
-from check import check, run
+from check import check, run, together
 import virtual
 from virtual import ADDRESS, FIRMWARE, Virtual, patched, program
-from test_virtual import NO_UNDO_BOOTLOADER, name_of, post, shows, state, together, update, updated
+from test_virtual import NO_UNDO_BOOTLOADER, name_of, post, settled, shows, state, update, updated
 
 virtual.LAYOUT = "new"
 WORDS = "keeps crashing"
@@ -28,8 +28,7 @@ def starts(v, since=0):
 
 
 def rescued(v, name, slot="app1", since=0, crashes=3, seconds=60):
-    ok = v.wait(rf"^RESCUE {1 if crashes == 3 else 2}", seconds, since) and v.wait(r"^HEALTH", 20, len(v.lines))
-    time.sleep(7)  # past the moment it would crash again
+    ok = v.wait(rf"^RESCUE {1 if crashes == 3 else 2}", seconds, since) and v.up(10)  # past the moment it would crash again
     s = starts(v, since)
     check(f"{name}: it crashes {crashes} times, then only rescue mode runs", ok and len(s) == crashes + 1 and [x[2] for x in s[:3]] == [0, 0, 0] and s[-1][2], s)
     check(f"{name}: always the same program", {x[0] for x in s} == {slot}, s)
@@ -67,10 +66,7 @@ def one(fault, bootloader=None):
         check(f"{name}: the factory's program is untouched", v.stored(0) == keep)
         n = replaced(v, name)
         normal(v, name, n)
-        end = time.time() + 45
-        while state(v)["trial"] and time.time() < end:
-            time.sleep(1)
-        check(f"{name}: and is approved", not state(v)["trial"], state(v))
+        check(f"{name}: and is approved", settled(v), state(v))
         v.off(); v.on()
         check(f"{name}: it stays after a power cut", v.ready() and starts(v)[-1] == ["app0", 1, 0], starts(v))
     finally:
@@ -126,7 +122,7 @@ def password():
     v = Virtual("rescue-password", "good", other=strange())
     try:
         check("password: set", v.ready() and post(v, "/api/v1/settings", {"password": "long enough 1", "brightness": 44})[0] == 200)
-        v.wait(r"HEALTH up=3[1-9]", 60)
+        v.up(31)
         v.off()
         with open(v.folder / "flash.bin", "r+b") as f:  # the same screen, now with a version that crashes
             f.seek(0x10000 + v.slot)
@@ -137,7 +133,7 @@ def password():
         key = {"Authorization": "Basic " + base64.b64encode(b"x:long enough 1").decode()}
         check("password: needed for the page and for updates", v.request("GET", "/wifi")[0] == 401 and v.request("POST", "/api/v1/update", b"x" * 100)[0] == 401)
         check("password: the right one opens it", v.request("GET", "/wifi", **key)[0] == 200)
-        v.wait(r"HEALTH up=3[1-9]", 60, n)
+        v.up(31)
         for _ in range(4):
             v.off(); n = len(v.lines); v.on()
             v.wait(r"^RESCUE 1", 20, n)

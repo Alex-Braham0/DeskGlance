@@ -6,7 +6,7 @@ A small program, uploaded once on the factory's own update page. It joins the Wi
 |---|---|
 | Build everything and check its size and instructions | `.venv\Scripts\python firmware\installer\make.py` |
 | Build one | the same, then `installer`, `rehearsal`, `virtual` or `virtual_rehearsal` |
-| Every test, on the simulated chip | `.venv\Scripts\python tests\test_installer.py` |
+| Every test, on the simulated chip | `.venv\Scripts\python tests\test.py installer` |
 | Some of them | the same, then any of `install refuse cuts slot1 back freeze layouts rehearsal ways_back setup pulls page browser` |
 | Try the page yourself, with a pretend list | `.venv\Scripts\python tests\virtual_installer.py` |
 

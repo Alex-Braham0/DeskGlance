@@ -1,4 +1,4 @@
-"""The installer and the finished versions together, on simulated screens, about 90 seconds:
+"""The installer and the finished versions together, on simulated screens:
     .venv/Scripts/python tests/test_together.py [install crash always]
 install: factory stand-in, installer, Claude with Y2K Desktop, Liquid Glass, and back.
 crash:   the first version chosen crashes three times, then runs. There is nothing safe to go back to, so can it still be replaced?
@@ -24,7 +24,8 @@ def factory(name="factory", made=virtual_installer.firmware):
 virtual_installer.firmware = factory  # what Box puts in the factory's slot
 
 
-def through_installer(v, name, first):
+def through_installer(v, name, first, once=True):
+    """`once` is for what comes after it: False if the version has to restart by itself."""
     check(f"{name}: the factory stand-in runs", v.ready() and v.started(FACTORY_RUNS))
     check(f"{name}: it takes the installer", v.json("/api/v1/update", installer())[0] == 200)
     v.again(1.5)
@@ -32,7 +33,7 @@ def through_installer(v, name, first):
     status, got = v.send(first, sha(first))
     check(f"{name}: it takes the version and knows it is ours", status == 200 and got["file"]["ours"], got)
     check(f"{name}: installed", v.install(first)[0] == 200 and v.wait("STEP changed", 15))
-    v.again()
+    v.again(once=once)
     check(f"{name}: the new layout is there", v.flash(0x8000, 0x1000) == NEW.ljust(0x1000, b"\xff"))
 
 
@@ -43,14 +44,14 @@ def runs(v, name, slot, design, fault):
 
 
 def install():
-    v = Box("together", None)
+    v = Box("together", None, fast=True, once=True)
     try:
         through_installer(v, "install", program("first", "desktop"))
         runs(v, "install", 1, "Y2K Desktop", "first")
         key = connect(v, "Laptop", "m1")
         check("install: Claude's news shows", send(v, key, "prompt", "s1") == 200 and send(v, key, "approval", "s1") == 200 and shows(v, "Needs you"), v.screen())
         for slot, design, code in ((0, "Liquid Glass", "glass"), (1, "Y2K Desktop", "desktop")):
-            v.wait(r"HEALTH up=(3[1-9]|[4-9]\d)", 45, v.mark)  # four quick starts in a row would open Wi-Fi setup. 30 seconds ends the count
+            v.up(31)  # four quick starts in a row would open Wi-Fi setup. 30 seconds ends the count
             status, got = v.json("/api/v1/update", program("next", code))
             check(f"install: it takes {design} over Wi-Fi", status == 200, got)
             v.again(1.5)
@@ -61,15 +62,15 @@ def install():
 
 
 def crash(name="crash", fault="crash-3-times"):
-    v = Box("together-" + name, None)
+    v = Box("together-" + name, None, fast=True, once=True)
     try:
-        through_installer(v, name, program(fault, "desktop"))
+        through_installer(v, name, program(fault, "desktop"), once=False)
         end = time.time() + 40
         starts = []
         while time.time() < end and len(starts) < 4:
             time.sleep(0.5)
             starts = [l for _, l in v.lines[v.mark:] if "START " in l]
-        time.sleep(8)  # past the moment it would crash again
+        v.up(10)  # past the moment it would crash again
         check(f"{name}: it crashes three times and starts again", len(starts) == 4, starts)
         check(f"{name}: it never starts the factory program", starts and all("slot=app1" in l for l in starts), starts)
         status, got = v.json("/api/v1/update", program("good", "desktop"))

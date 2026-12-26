@@ -99,7 +99,8 @@ def choice(slot):
 class Box(Virtual):
     """As the factory leaves it, after the installer was uploaded: the factory's program in one slot and the installer in the other.
     `app`: another program instead of the installer. `factory`: False for none, or another program."""
-    def __init__(self, name, fault="none", build="virtual", layout=FACTORY, slot=2, wifi=None, factory=True, more=(), app=None):
+    def __init__(self, name, fault="none", build="virtual", layout=FACTORY, slot=2, wifi=None, factory=True, more=(), app=None, fast=False, once=False):
+        self.fast, self.once = fast, once
         self.more, self.folder = more, CACHE / name
         shutil.rmtree(self.folder, ignore_errors=True)
         self.folder.mkdir(parents=True)
@@ -128,13 +129,14 @@ class Box(Virtual):
             f.seek(at)
             return f.read(size)
 
-    def again(self, wait=0.5):
+    def again(self, wait=0.5, once=None):
         """Off and on. Also used in place of the chip's own restart into a different program, which QEMU can't do."""
-        time.sleep(wait)
+        if self.once and wait: self.left(10)
+        else: time.sleep(wait)
         self.off()
         time.sleep(0.2)
         self.mark = len(self.lines)
-        self.on()
+        self.on(once)
 
     def json(self, path, body=None, timeout=60, **headers):
         try:

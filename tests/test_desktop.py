@@ -5,22 +5,19 @@ import subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from PIL import Image, ImageChops
+import check as counted
 from check import check, run
+from native import BUILD, ROOT, WORKERS, program, prove, proven
 
-ROOT = Path(__file__).resolve().parent.parent
-LIB, BUILD = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "firmware/lib", ROOT / "tests/build"
-OUT = BUILD / "desktop_test.exe"
+LIB = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "firmware/lib"
 MOMENTS = ["Ready@2", "Stopped@2", "Editing@2.4", "Reading@2.3", "Command@4", "Web@3", "Thinking@1.4", "Helper@2.3", "Tool@2", "Two@2", "Three@2", "Six@2", "Needs you@1.1", "Needs you@1.4", "Needs you@1.55",
            "Needs you@4.3", "Finished@1.3", "Finished@1.8", "Finished@4", "Finished@11.1", "Finished@12", "Error@1.5", "Error@1.8", "Error@2.1", "Error@6", "Error@12", "Needs you@1.45@Gentle"]
 SLIP = [(0, 2), (0, 1.95), (-.05, 2), (-.05, 1.95), (.05, 2), (.05, 1.95)]  # up to a picture early or late
 
 
 def build():
-    BUILD.mkdir(exist_ok=True)
-    subprocess.run([sys.executable, str(ROOT / "firmware/tools/make_assets.py")], check=True)  # a fresh copy doesn't have them
-    subprocess.run([sys.executable, "-m", "ziglang", "c++", "-std=c++17", "-O1", "-fsanitize=undefined,bounds", "-fno-exceptions", "-DARDUINOJSON_USE_DOUBLE=0", "-DARDUINOJSON_ENABLE_STD_STRING=1",
-                    *(f"-I{LIB / n / 'src'}" for n in ("ms_core", "ms_claude", "ms_desktop")), "-isystem", str(ROOT / "firmware/libraries/ArduinoJson"), str(ROOT / "tests/desktop_test.cpp"),
-                    *(str(f) for n in ("ms_desktop", "ms_claude") for f in (LIB / n / "src").glob("*.cpp")), str(LIB / "ms_core/src/text.cpp"), "-o", str(OUT)], check=True)
+    return program("desktop_test", [ROOT / "tests/desktop_test.cpp", *(f for n in ("ms_desktop", "ms_claude") for f in (LIB / n / "src").glob("*.cpp")), LIB / "ms_core/src/text.cpp"],
+                   ["ms_core", "ms_claude", "ms_desktop"], LIB)
 
 
 def picture(data):
@@ -55,10 +52,13 @@ def same():
 
 
 def random():
-    with ThreadPoolExecutor(4) as pool:
+    if proven("desktop_test"):
+        return check("nothing it draws with has changed since all 8 random runs passed (test.py --fresh runs them again)", True)
+    with ThreadPoolExecutor(WORKERS) as pool:
         for seed, r in pool.map(lambda seed: (seed, subprocess.run([str(OUT), str(seed)], capture_output=True, text=True, timeout=100)), range(1, 9)):
             check(f"run {seed}: no memory mistakes, and nothing left behind", r.returncode == 0, r.stdout[-300:] + r.stderr[-1500:])
+    if not counted.failed: prove("desktop_test")
 
 
-build()
+OUT = build()
 run(same, random)

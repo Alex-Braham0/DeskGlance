@@ -13,7 +13,7 @@ You need Windows and Python 3.12, and Node for some tests. Nobody has built the 
 | Task | Command, from the project folder |
 |---|---|
 | Start the pretend screen, then open http://127.0.0.1:8097 | `.venv\Scripts\python tests\clock.py` |
-| Run its tests | `.venv\Scripts\python tests\test.py` |
+| Run its tests, about 2.5 minutes | `.venv\Scripts\python tests\test.py` |
 | Build the firmware, both designs | `cd firmware\device` then `..\..\.venv\Scripts\pio run` |
 | Build the installer | `.venv\Scripts\python firmware\installer\make.py` |
 | Test the real firmware on a simulated chip | See [Tests and simulator](tests/README.md) |
@@ -28,7 +28,7 @@ You need Windows and Python 3.12, and Node for some tests. Nobody has built the 
 ## Send a change
 
 1. Make a branch from `main` for one task, such as `fix/wifi-retry` or `design/new-look`
-2. Run the tests for what you changed, and say in the pull request which ones you ran
+2. Run the tests, and the simulated screen's too if you changed the firmware, and say in the pull request which ones you ran
 3. Open a pull request. Once its checks pass it is merged as one commit, and the branch is deleted
 
 - `main` always builds and always passes. There is no separate development branch

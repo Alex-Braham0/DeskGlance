@@ -53,7 +53,13 @@ def new_layout(folder):
 
 
 class Virtual:
-    def __init__(self, name, fault="none", bootloader=None, app=None, more=(), design=None, layout=None, other=None):
+    """`fast`: the chip's clock counts its own instructions, at about the real chip's speed, and skips the time it spends waiting. So
+    two minutes of waiting pass in seconds, and a busy PC can't upset it. Without it, the clock follows the PC's.
+    `once`: it switches itself off when it would restart. For restarts into a different program, which QEMU can't do."""
+    fast, once = True, False
+
+    def __init__(self, name, fault="none", bootloader=None, app=None, more=(), design=None, layout=None, other=None, fast=True, once=False):
+        self.fast, self.once = fast, once
         design, layout = design or DESIGN, layout or LAYOUT
         built, self.slot = BUILDS[design], SLOTS[layout]
         self.more = more
@@ -77,7 +83,9 @@ class Virtual:
         self.lines, self.process = [], None
         self.on()
 
-    def on(self):
+    def on(self, once=None):
+        self.once = self.once if once is None else once
+        how = [*(["-icount", "shift=3,sleep=off"] if self.fast and "-icount" not in self.more else []), *(["-no-reboot"] if self.once else []), *self.more]
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
@@ -86,7 +94,7 @@ class Virtual:
              "-nographic", "-monitor", "none", "-serial", "stdio",
              "-drive", "file=flash.bin,if=mtd,format=raw", "-drive", "file=efuse.bin,if=none,format=raw,id=efuse",
              "-global", "driver=nvram.esp32c3.efuse,property=drive,value=efuse",
-             "-nic", f"user,model=open_eth,hostfwd=tcp:127.0.0.1:{self.port}-:80", *self.more],
+             "-nic", f"user,model=open_eth,hostfwd=tcp:127.0.0.1:{self.port}-:80", *how],
             cwd=self.folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         threading.Thread(target=self.read, args=(self.process,), daemon=True).start()
 
@@ -100,6 +108,24 @@ class Virtual:
             self.process.kill()
             self.process.wait()
             self.process = None
+
+    def left(self, seconds=30):
+        """Waits for a screen that runs `once` to restart, which switches it off."""
+        try:
+            self.process.wait(seconds)
+            return True
+        except subprocess.TimeoutExpired:
+            return False
+
+    def up(self, seconds, within=90):
+        """Waits until the program has run this long since it last started, by the chip's own clock."""
+        end = time.time() + within
+        while time.time() < end:
+            for _, l in reversed(self.lines):
+                if l.startswith("START"): break
+                if (m := re.match(r"HEALTH up=(\d+)", l)) and int(m[1]) >= seconds: return True
+            time.sleep(0.05)
+        return False
 
     def stored(self, slot, size=None):
         """What is in a program slot now, 0 or 1."""

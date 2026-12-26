@@ -1,7 +1,9 @@
 """Connects this PC to pretend clocks with the real helpers, each in a throwaway Claude settings folder.
     test_connect.py ps1    the Windows helper
-    test_connect.py sh     the Mac and Linux helper, through Git's shell"""
-import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
+    test_connect.py sh     the Mac and Linux helper, through Git's shell
+Each story has its own computer and clocks, so they run side by side: nearly all the time goes in starting shells."""
+import json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import clock as sandbox
 from check import check, run
@@ -12,6 +14,8 @@ BASH = r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "/bin/sh"
 root = Path(tempfile.mkdtemp(prefix="deskglance-"))
 SECRETS = ["SECRET-PROMPT", "SECRET-COMMAND", "SECRET-REPLY", "SECRET-FILE", "secret-parent"]
 OURS = "/deskglance/deskglance."
+SHELLS = threading.Semaphore(5)  # each takes about 70 MB, so not too many at once
+TIMED = threading.local()       # when this thread's last shell began, and how long it took, without the wait for its turn
 
 
 def new_line(clock):
@@ -31,7 +35,10 @@ class Computer:
 
     def shell(self, line, stdin=b"", **env):
         args = line if KIND == "ps1" else [BASH, "-c", line]
-        p = subprocess.run(args, input=stdin, capture_output=True, env={**self.env, **env}, timeout=30)
+        with SHELLS:
+            TIMED.began = time.time()
+            p = subprocess.run(args, input=stdin, capture_output=True, env={**self.env, **env}, timeout=30)
+            TIMED.took = time.time() - TIMED.began
         return p.returncode, (p.stdout + p.stderr).decode("utf-8", "replace")
 
     def connect(self, clock, line=None):
@@ -46,23 +53,35 @@ class Computer:
         s = json.loads(self.settings.read_text(encoding="utf-8"))
         return next(h["command"] for g in s["hooks"]["Stop"] for h in g["hooks"] if OURS in h["command"])
 
-    def event(self, name, project="secret-parent/demo", **more):
+    def event(self, name, project="secret-parent/demo", folder=None, home=None, **more):
         """Runs the hook just as Claude Code would: the command from the settings, with the event on stdin."""
         e = {"session_id": "sess-1", "transcript_path": "C:\\secret-parent\\x.jsonl", "cwd": "/x/secret-parent/elsewhere", "prompt_id": "turn-1", "hook_event_name": name, **more}
         line = self.command()
         line = line if KIND == "sh" else line.replace("powershell.exe", "powershell", 1)
-        return self.shell(line, json.dumps(e, ensure_ascii=False).encode(), CLAUDE_PROJECT_DIR="/x/" + project)
+        env = {"CLAUDE_PROJECT_DIR": folder or "/x/" + project} if folder != "" else {}  # "": Claude Code didn't say, so the event's own folder counts
+        return self.shell(line, json.dumps(e, ensure_ascii=False).encode(), **env, **({"HOME": home} if home else {}))
 
     def disconnect(self):
         f = str(self.helper) if KIND == "ps1" else self.helper.as_posix()
         return self.shell(f'powershell -NoProfile -ExecutionPolicy Bypass -File "{f}" disconnect' if KIND == "ps1" else f'sh "{f}" disconnect')
 
 
+def together(jobs, at_once=4):
+    """Runs them side by side, and hands back what each returned."""
+    with ThreadPoolExecutor(at_once) as pool:
+        return [f.result() for f in [pool.submit(j) for j in jobs]]
+
+
+def events(clock):
+    return [json.loads(b) for _, p, b in clock.heard if p == "/api/v1/event"]
+
+
 def last(clock):
-    return json.loads([b for _, p, b in clock.heard if p == "/api/v1/event"][-1])
+    return events(clock)[-1]
 
 
-def everything():
+def there_and_back():
+    """Connecting, connecting again and undoing it, with settings of your own that must survive."""
     clock = sandbox.Served(lib, id="c00001")
     mine = '{\n\t"model": "opus",\n  "permissions": {"allow": ["Bash(git log:*)", "a, b ] } \\" x"]},\n  "hooks": {\n    "Stop": [{"matcher": "", "hooks": [{"type": "command", "command": "echo mine"}]}],\n    "Setup": []\n  },\n  "n": 1.50, "caf\u00e9": "\u65e5\u672c \\u00e9"\n}\n'
     pc = Computer("Laptop", mine)
@@ -78,13 +97,25 @@ def everything():
           and {k: v for k, v in after.items() if k != "hooks"} == {k: v for k, v in before.items() if k != "hooks"}, text[:600])
     check("your own hooks stay", after["hooks"]["Stop"][0] == before["hooks"]["Stop"][0] and len(after["hooks"]["Stop"]) == 2)
     check("a copy of the old settings is kept", (pc.helper.parent / "settings-before.json").read_text(encoding="utf-8") == mine)
+    code, out = pc.connect(clock)
+    check("connecting again is safe", code == 0 and json.loads(pc.settings.read_text(encoding="utf-8")) == after and len(json.loads(clock.saved()["computers"])) == 1, out)
+    code, out = pc.disconnect()
+    check("undo from the computer", code == 0 and "Disconnected" in out, out)
+    check("puts Claude's settings back", json.loads(pc.settings.read_text(encoding="utf-8")) == before, pc.settings.read_text(encoding="utf-8"))
+    check("forgets the clock, and the clock forgets it", not (pc.helper.parent / "clocks").exists() and clock.saved()["computers"] == "[]")
 
-    # Every kind of event, with private text everywhere it could be
+
+def news():
+    """Every kind of event, with private text everywhere it could be."""
+    clock = sandbox.Served(lib, id="c00004")
+    pc = Computer("Sender")
+    pc.connect(clock)
     private = {"tool_input": {"command": 'echo "SECRET-COMMAND" \\', "tool_name": "Fake", "x": [{"file_path": "C:\\SECRET-FILE\\"}]}}
+    tool = lambda name, activity: ("PreToolUse", dict(tool_name=name, **private), dict(event="tool", activity=activity))
     cases = [("UserPromptSubmit", dict(prompt='SECRET-PROMPT "session_id":"x" \\" \u65e5\u672c\n{['), dict(event="prompt")),
-             ("PreToolUse", dict(tool_name="Bash", **private), dict(event="tool", activity="command")),
-             ("PreToolUse", dict(tool_name="mcp__secret-parent__do", **private), dict(event="tool", activity="other")),
+             tool("Bash", "command"), tool("PowerShell", "command"), tool("Grep", "read"), tool("NotebookEdit", "edit"), tool("WebSearch", "web"), tool("Task", "helper"), tool("mcp__secret-parent__do", "other"),
              ("PreToolUse", dict(tool_name="AskUserQuestion", **private), dict(event="question")),
+             ("PermissionRequest", dict(tool_name="ExitPlanMode", **private), dict(event="question")),
              ("PermissionRequest", dict(tool_name="Write", agent_id="ag1", **private), dict(event="approval", activity="edit", agent="ag1")),
              ("PostToolBatch", dict(tool_calls=[{"tool_name": "Read", "tool_response": "SECRET-FILE"}]), dict(event="batch_done")),
              ("SubagentStop", dict(agent_id="ag1", last_assistant_message="SECRET-REPLY"), dict(event="helper_done", agent="ag1")),
@@ -94,81 +125,84 @@ def everything():
              ("Interrupt", dict(source="user"), dict(event="stopped")),
              ("SessionEnd", dict(reason="other"), dict(event="ended"))]
     sent = len(clock.heard)
-    for name, extra, want in cases:
-        now = time.time() * 1000
-        code, out = pc.event(name, **extra)
-        got = last(clock)
-        rest = {k: v for k, v in got.items() if k != "at"}
-        check(f"{name} arrives as {want}", rest == {"session": "sess-1", "turn": "turn-1", "project": "demo", **want}, got)
-        check("on time, silent, successful", code == 0 and out == "" and abs(got["at"] - now) < 2500, (code, out, got["at"] - now))
+
+    def one(i, name, extra, want):  # each is a session of its own, to tell them apart
+        code, out = pc.event(name, session_id=f"sess-{i}", **extra)
+        got = [e for e in events(clock) if e.get("session") == f"sess-{i}"]
+        rest = [{k: v for k, v in e.items() if k != "at"} for e in got]
+        check(f"{name} arrives once, as {want}", rest == [{"session": f"sess-{i}", "turn": "turn-1", "project": "demo", **want}], got)
+        check("on time, silent, successful", code == 0 and out == "" and got and abs(got[0]["at"] - TIMED.began * 1000) < 2500, (code, out, got and got[0]["at"] - TIMED.began * 1000))
+    together([lambda i=i, c=c: one(i, *c) for i, c in enumerate(cases)])
     raw = b"".join(b for _, _, b in clock.heard[sent:]).decode()
     check("nothing private leaves the computer", len(clock.heard) - sent == len(cases) and not any(s in raw for s in SECRETS), raw[:300])
-    n = len(clock.heard)
-    pc.event("PreToolUse", tool_name="Read", agent_id="ag1"); pc.event("Notification")
-    check("a helper's small steps and other events aren't sent", len(clock.heard) == n)
-    pc.event("Stop", project='secret-parent/caf\u00e9 "x"'); check("odd project names", last(clock)["project"] == 'caf\u00e9 "x"', last(clock))
-    pc.event("Stop", project="secret-parent/app/.claude/worktrees/funny-name"); check("a worktree goes by its project's name", last(clock)["project"] == "app", last(clock))
-    started = time.time()
-    pc.event("PostToolBatch", tool_calls=[{"tool_response": 'big "text" \\ \n' * 300_000}])
-    check("a 5 MB event is handled within 6 s", last(clock)["event"] == "batch_done" and time.time() - started < 6, time.time() - started)
 
-    # Again, and a second clock
-    code, out = pc.connect(clock)
-    check("connecting again is safe", code == 0 and json.loads(pc.settings.read_text(encoding="utf-8")) == after and len(json.loads(clock.saved()["computers"])) == 1, out)
-    second = sandbox.Served(lib, id="c00002")
-    pc.connect(second)
+    n = len(clock.heard)
+    together([lambda: pc.event("PreToolUse", tool_name="Read", agent_id="ag1"), lambda: pc.event("Notification")])
+    check("a helper's small steps and other events aren't sent", len(clock.heard) == n)
+    home = str(Path.home()) if KIND == "ps1" else "/x/me"
+    names = {"odd project names": ('caf\u00e9 "x"', dict(project='secret-parent/caf\u00e9 "x"')), "a worktree goes by its project's name": ("app", dict(project="secret-parent/app/.claude/worktrees/funny-name")),
+             "the home folder isn't given away": ("Home", dict(folder=home, home=None if KIND == "ps1" else home)), "without a project folder, the event's own counts": ("elsewhere", dict(folder=""))}
+    def named(what, want, how):
+        pc.event("Stop", session_id=want, **how)
+        got = [e["project"] for e in events(clock) if e.get("session") == want]
+        check(what, got == [want], got)
+    together([lambda w=w, v=v: named(w, *v) for w, v in names.items()])
+    pc.event("PostToolBatch", tool_calls=[{"tool_response": 'big "text" \\ \n' * 300_000}])
+    check("a 5 MB event is handled within 6 s", last(clock)["event"] == "batch_done" and TIMED.took < 6, TIMED.took)
+
+
+def two_clocks():
+    """A second clock, which moves to a new address, then goes off."""
+    clock, second = sandbox.Served(lib, id="c00005"), sandbox.Served(lib, id="c00002")
+    pc = Computer("Desk")
+    pc.connect(clock); pc.connect(second)
     n = len(clock.heard)
     pc.event("UserPromptSubmit")
     check("one event goes once to each clock", len(clock.heard) == n + 1 and last(second)["event"] == "prompt" and pc.settings.read_text(encoding="utf-8").count(OURS) == 9)
 
-    # One clock moves to a new address
     file = pc.helper.parent / "clocks" / "c00002.txt"
     good = file.read_text()
     port = second.address.split(":")[1]
     file.write_text(good.replace(f"address={second.address}", "address=127.0.0.1:9").replace("host=deskglance-c00002.local", f"host=localhost:{port}"), newline="")
-    started, n = time.time(), len(second.heard)
+    n = len(second.heard)
     pc.event("Stop")
     check("found by name after its address changes", any(b'"finished"' in b for _, _, b in second.heard[n:]), second.heard[n:])
     check("and the new address is remembered", f"address=127.0.0.1:{port}" in file.read_text(), file.read_text())
-    wrong = clock.address
-    file.write_text(file.read_text().replace(f"address=127.0.0.1:{port}", f"address={wrong}"), newline="")
+    file.write_text(file.read_text().replace(f"address=127.0.0.1:{port}", f"address={clock.address}"), newline="")
     pc.event("UserPromptSubmit")
     check("another device at the old address isn't mistaken for it", last(second)["event"] == "prompt" and file.exists(), file.exists())
 
     # Off, then on the page
     second.stop()
-    started = time.time(); code, out = pc.event("Stop"); took = time.time() - started
-    check("a clock that is off: no fuss, and it gives up within 8 s", code == 0 and out == "" and took < 8, took)
-    check("the other clock still hears within 2 s", clock.heard[-1][0] - started < 2, clock.heard[-1][0] - started)
-    started = time.time(); pc.event("PreToolUse", tool_name="Read"); took = time.time() - started
-    check("small steps skip a clock that is off", took < 2, took)
+    code, out = pc.event("Stop")
+    check("a clock that is off: no fuss, and it gives up within 8 s", code == 0 and out == "" and TIMED.took < 8, TIMED.took)
+    waited = clock.heard[-1][0] - last(clock)["at"] / 1000  # from when the helper is up, as a busy PC can take seconds to start a shell
+    check("the other clock hears within 4 s, not after the search for the lost one", last(clock)["event"] == "finished" and waited < 4, waited)  # 1.5 s in practice. After the search it would be 4.5
+    pc.event("PreToolUse", tool_name="Read")
+    check("small steps skip a clock that is off", TIMED.took < 4, TIMED.took)  # trying it would take 4.5 s, and a busy PC needs up to 3 to start a shell
     me = json.loads(clock.saved()["computers"])[0]["id"]
     clock.request(clock.now(), "DELETE", "/api/v1/computers?id=" + me)
     pc.event("Stop"); n = len(clock.heard); pc.event("Stop")
     check("disconnected on the page: it stops sending", len(clock.heard) == n)
-
-    # Undo
-    pc.connect(clock)
-    code, out = pc.disconnect()
-    check("undo from the computer", code == 0 and "Disconnected" in out, out)
-    check("puts Claude's settings back", json.loads(pc.settings.read_text(encoding="utf-8")) == before, pc.settings.read_text(encoding="utf-8"))
-    check("forgets the clock, and the clock forgets it", not (pc.helper.parent / "clocks").exists() and clock.saved()["computers"] == "[]")
 
 
 def awkward():
     clock = sandbox.Served(lib, id="c00003")
     c = json.loads(clock.request(clock.now(), "POST", "/api/v1/code")[1])
     check("the Windows line runs the file saved for the same code", c["windows"].endswith(f'deskglance-{c["code"]}.ps1"') and c["windows_file"] == f'/connect/{c["code"]}.ps1', c)
-    for name, text in (("none", None), ("empty", ""), ("braces", "{}"), ("bom", "\ufeff{\r\n  \"a\": 1\r\n}\r\n"), ("nohooks", '{"a":[],"b":{}}'), ("emptyhooks", '{"hooks":{}}')):
+
+    def odd(n, name, text):  # a clock each, as a clock has only one line at a time
         pc = Computer(name, text)
-        code, out = pc.connect(clock)
+        code, out = pc.connect(sandbox.Served(lib, id=f"c0001{n}"))
         s = json.loads(pc.settings.read_text(encoding="utf-8")) if pc.settings.exists() else {}
         check(f"settings file: {name}", code == 0 and len(s.get("hooks", {})) == 9, out)
+    files = ("none", None), ("empty", ""), ("braces", "{}"), ("bom", "\ufeff{\r\n  \"a\": 1\r\n}\r\n"), ("nohooks", '{"a":[],"b":{}}'), ("emptyhooks", '{"hooks":{}}')
+    together([lambda n=n, f=f: odd(n, *f) for n, f in enumerate(files)])
     bad = Computer("broken", '{"a": 1,, "hooks": {')
-    n = len(json.loads(clock.saved()["computers"]))
+    n = len(json.loads(clock.saved().get("computers") or "[]"))
     code, out = bad.connect(clock)
     check("a broken settings file is left alone, and says so", code != 0 and "isn't valid" in out and bad.settings.read_text() == '{"a": 1,, "hooks": {', out)
-    check("without using up a place on the clock", len(json.loads(clock.saved()["computers"])) == n)
+    check("without using up a place on the clock", len(json.loads(clock.saved().get("computers") or "[]")) == n)
     pc = Computer("late")
     line = new_line(clock)
     Computer("first").connect(clock, line)
@@ -176,7 +210,81 @@ def awkward():
     check("a used line explains itself", "expired or was already used" in out and not pc.settings.exists(), out)
 
 
+def listed(clock):
+    return len(json.loads(clock.saved().get("computers") or "[]"))
+
+
+def away(pc, name="d00001"):
+    """The screen is at neither its address nor its name. Returns what puts it back."""
+    f = pc.helper.parent / "clocks" / f"{name}.txt"
+    good = f.read_text()
+    lines = dict(l.split("=", 1) for l in good.strip().split("\n"))
+    f.write_text(good.replace(f"address={lines['address']}", "address=127.0.0.1:9").replace(f"host={lines['host']}", "host=localhost:9"), newline="")
+    def back():
+        for g in f.parent.glob(f"{name}.*"): g.write_text(good, newline="")
+    return back
+
+
+def unreachable():
+    """Disconnecting while the screen can't be reached, then once it can."""
+    clock = sandbox.Served(lib, id="d00001")
+    pc = Computer("Away", '{"model": "opus"}')
+    pc.connect(clock); check("connected", listed(clock) == 1)
+    hook = pc.command()
+    back = away(pc)
+    code, out = pc.disconnect()
+    check("it doesn't claim the screen knows", code != 0 and "didn't confirm" in out and "Disconnected." not in out, (code, out))
+    check("Claude Code's settings are back all the same", json.loads(pc.settings.read_text()) == {"model": "opus"}, pc.settings.read_text())
+    check("what's needed to try again is kept", pc.helper.exists())
+    if pc.helper.exists():
+        back(); n = len(clock.heard)
+        line = hook if KIND == "sh" else hook.replace("powershell.exe", "powershell", 1)
+        pc.shell(line, json.dumps({"hook_event_name": "Stop", "session_id": "s", "prompt_id": "t", "cwd": "/x/y"}).encode())
+        check("a session still open sends nothing more", len(clock.heard) == n, clock.heard[n:])
+        code, out = pc.disconnect()
+        check("running it again finishes the job", code == 0 and "Disconnected." in out and listed(clock) == 0, (code, out, listed(clock)))
+        check("and leaves only the copy of the old settings", [f.name for f in pc.helper.parent.iterdir()] == ["settings-before.json"], list(pc.helper.parent.iterdir()))
+
+
+def again():
+    clock = sandbox.Served(lib, id="d00003")
+    pc = Computer("Again")
+    pc.connect(clock); away(pc, "d00003"); pc.disconnect()
+    code, out = pc.connect(clock)
+    check("connecting again doesn't list it twice", code == 0 and listed(clock) == 1, (out, listed(clock)))
+    code, out = pc.disconnect()
+    check("then a normal goodbye works", code == 0 and listed(clock) == 0 and not (pc.helper.parent / "clocks").exists(), (code, out))
+
+
+def others():
+    clock = sandbox.Served(lib, id="d00004")
+    pc = Computer("Moved")
+    pc.connect(clock)
+    f = pc.helper.parent / "clocks/d00004.txt"
+    f.write_text(f.read_text().replace(f"address={clock.address}", "address=127.0.0.1:9").replace("host=deskglance-d00004.local", f"host=localhost:{clock.address.split(':')[1]}"), newline="")
+    code, out = pc.disconnect()
+    check("a screen whose address changed is found by name", code == 0 and listed(clock) == 0, (code, out))
+    pc = Computer("Removed")
+    pc.connect(clock)
+    clock.request(clock.now(), "DELETE", "/api/v1/computers?id=" + json.loads(clock.saved()["computers"])[0]["id"])
+    code, out = pc.disconnect()
+    check("already removed on its page: that's fine", code == 0 and not pc.helper.exists(), (code, out))
+    second = sandbox.Served(lib, id="d00005")
+    pc = Computer("Two")
+    pc.connect(clock); pc.connect(second); away(pc, "d00005")
+    code, out = pc.disconnect()
+    check("one of two unreachable: the other still forgets", code != 0 and listed(clock) == 0 and listed(second) == 1, (code, out))
+    check("and only that one is left to do", [f.stem for f in (pc.helper.parent / "clocks").glob("*.*")] == ["d00005"] if (pc.helper.parent / "clocks").exists() else False)
+
+
+def side_by_side():
+    def one(story):
+        try: story()
+        except Exception as e: check(f"{story.__name__} ran to the end", False, repr(e))
+    together([lambda s=s: one(s) for s in (there_and_back, news, two_clocks, awkward, unreachable, again, others)])
+
+
 try:
-    run(everything, awkward)
+    run(side_by_side)
 finally:
     shutil.rmtree(root, ignore_errors=True)
