@@ -49,6 +49,26 @@ static esp_err_t say(httpd_req_t* r, const char* wrong) {
   return reply(r, wrong ? 400 : 200, "application/json", s.data(), s.size());
 }
 
+#ifdef TRIAL
+// Says so on both pages. Put in here, so that the normal version's pages have nothing about it. In pieces, to need no more memory than usual
+static esp_err_t trialPage(httpd_req_t* r, const std::string& page, const char* before, bool updates) {
+  const char* words = update::home == update::Home::Next
+      ? "<p><b>This is a trial version.</b> It runs once. To end it, unplug the screen for 10 seconds: the original program then starts. "
+        "Settings, connected computers and any other Wi-Fi you join are forgotten.</p>"
+      : "<p><b>This is a trial version, and it can't go back to the original program. Don't unplug the screen.</b></p>";
+  size_t at = page.find(before);
+  if (at == std::string::npos) at = 0;
+  httpd_resp_set_type(r, "text/html; charset=utf-8");
+  httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+  if (at) httpd_resp_send_chunk(r, page.data(), at);
+  httpd_resp_send_chunk(r, words, HTTPD_RESP_USE_STRLEN);
+  if (updates && update::home != update::Home::None)
+    httpd_resp_send_chunk(r, "<p>Updates are off, as one would overwrite the original program.</p><style>#file,#send,#back{display:none}</style>", HTTPD_RESP_USE_STRLEN);
+  httpd_resp_send_chunk(r, page.data() + at, page.size() - at);
+  return httpd_resp_send_chunk(r, nullptr, 0);
+}
+#endif
+
 static void restartSoon() {
   xTaskCreate([](void*) { vTaskDelay(pdMS_TO_TICKS(800)); esp_restart(); }, "restart", 2048, nullptr, 5, nullptr);
 }
@@ -89,6 +109,9 @@ static char part[1024];
 
 // Writes a new version into the spare slot as it arrives.
 static const char* install(httpd_req_t* r, size_t& left, bool insist) {
+#ifdef TRIAL
+  if (update::home != update::Home::None) return "This is a trial, and an update would overwrite the original program. Nothing has changed.";
+#endif
   const esp_partition_t* slot = esp_ota_get_next_update_partition(nullptr);
   if (slot && r->content_len > slot->size) return "That file is too big for this screen. Nothing has changed.";
   if (!slot || r->content_len < 100000) return "That file is the wrong size for this screen. Nothing has changed.";
@@ -175,7 +198,11 @@ static esp_err_t handle(httpd_req_t* r) {
     int refused;
     { Lock l; refused = door->refuses(q); }
     if (refused) return reply(r, refused, "text/plain", "Not allowed", 11);
-    if (q.path == "/wifi") { std::string s; ms::unpack(WIFI_PAGE, s); return reply(r, 200, "text/html; charset=utf-8", s.data(), s.size()); }
+    if (q.path == "/wifi") { std::string s; ms::unpack(WIFI_PAGE, s);
+#ifdef TRIAL
+      return trialPage(r, s, "<h2>Update</h2>", true);
+#endif
+      return reply(r, 200, "text/html; charset=utf-8", s.data(), s.size()); }
     wifi::visited();
     if (q.path == "/api/v1/wifi/state") return progress(r);
     if (upload) {
@@ -217,6 +244,9 @@ static esp_err_t handle(httpd_req_t* r) {
   }
   ms::Response a;
   { Lock l; a = device->handle(q, now()); }
+#ifdef TRIAL
+  if (a.status == 200 && q.path == "/") return trialPage(r, a.body, "<h2>On screen now</h2>", false);
+#endif
   return reply(r, a.status, a.type.c_str(), a.body.data(), a.body.size());
 }
 

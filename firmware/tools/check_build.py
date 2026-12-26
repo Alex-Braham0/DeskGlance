@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 Import("env")  # noqa: F821
-MOST = 1500 * 1024  # a program slot is 1,536 KB
+MOST = 765728 if "trial" in env["PIOENV"] else 1500 * 1024  # noqa: F821  What the factory's update page is known to take, or our own slot of 1,536 KB
 MARK_AT, MARK = 288, b"DESKGLANCE-APP\0"  # as in ms_core/src/about.h
 
 # The design comes only from platformio.ini. Someone setting it another way would get a look they didn't ask for

@@ -8,6 +8,10 @@
 #include <nvs_flash.h>
 #include <time.h>
 #include <algorithm>
+#ifdef TRIAL
+#include <esp_partition.h>
+#include <map>
+#endif
 #include "about.h"
 #include "claude.h"
 #include "design.h"
@@ -29,6 +33,12 @@ Lock::~Lock() { xSemaphoreGive(mutex); }
 
 class Hardware : public ms::Platform {
  public:
+#ifdef TRIAL
+  // Kept in memory and forgotten at the end: the settings area belongs to the original program
+  void begin() {}
+  std::string load(const char* key) override { auto it = kept_.find(key); return it == kept_.end() ? "" : it->second; }
+  bool save(const char* key, const std::string& v) override { kept_[key] = v; return true; }
+#else
   void begin() { nvs_open("deskglance", NVS_READWRITE, &store_); }
   std::string load(const char* key) override {
     size_t n = 0;
@@ -39,6 +49,7 @@ class Hardware : public ms::Platform {
     return s;
   }
   bool save(const char* key, const std::string& v) override { return nvs_set_str(store_, key, v.c_str()) == ESP_OK && nvs_commit(store_) == ESP_OK; }
+#endif
   void random(uint8_t* out, size_t n) override { esp_fill_random(out, n); }  // truly random while Wi-Fi is on, and it always is
   int minuteOfDay() override {
     time_t t = time(nullptr);
@@ -57,7 +68,11 @@ class Hardware : public ms::Platform {
   std::string address() override { return wifi::address(); }
 
  private:
+#ifdef TRIAL
+  std::map<std::string, std::string> kept_;
+#else
   nvs_handle_t store_ = 0;
+#endif
 };
 
 static Hardware platform;
@@ -78,6 +93,9 @@ static bool showWifi(ms::Show& s) {
 static ms::Show show(const Integration& claude, const ms::Device& device) {
   ms::Show s;
   if (showWifi(s)) return s;
+#ifdef TRIAL
+  if (update::home != update::Home::Next) { s.title = "No way back"; s.note = "Don't unplug it.\nOpen " + wifi::address(); return s; }
+#endif
   s = claude.show();
   if (s.layout != ms::Show::Layout::Message || !s.note.empty()) return s;
   int n = device.computers();
@@ -159,9 +177,28 @@ static ms::Show show(const Integration& claude, const ms::Device& device) {
   }
 }
 
+#ifdef TRIAL
+// Read-only, so that the chip refuses every write to the area shared with the original program, whoever asks. Damaged or full, it
+// stays as it is: the library would otherwise tidy it up. Only the Wi-Fi details are read from it
+static void openSettings() {
+  static esp_partition_t area;
+  const esp_partition_t* found = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, NVS_DEFAULT_PART_NAME);
+  if (!found) return;
+  area = *found;
+  area.readonly = true;
+  nvs_flash_init_partition_ptr(&area);
+}
+#endif
+
 extern "C" void app_main() {
   started = esp_timer_get_time();
+#ifdef TRIAL
+  update::homeFirst();
+#endif
   mutex = xSemaphoreCreateMutex();
+#ifdef TRIAL
+  openSettings();
+#else
   esp_err_t e = nvs_flash_init();
   // The factory's program shares this storage. Start afresh if it is damaged, or too full for ours: that only costs setting up Wi-Fi
   nvs_stats_t space = {};
@@ -174,6 +211,7 @@ extern "C" void app_main() {
     nvs_flash_erase();
     nvs_flash_init();
   }
+#endif
   bool setup = update::begin();
   esp_task_wdt_add(nullptr);  // from here on, getting stuck counts as a crash
   if (update::rescue < 2) panel::begin();

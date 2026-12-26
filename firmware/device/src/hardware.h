@@ -43,7 +43,19 @@ void approve();                     // it has proved itself: keep it
 extern int rescue;                  // above 0: this version keeps crashing and there is none to go back to. 2: leave the screen alone too
 bool onTrial();
 extern bool undone;                 // we are here because a newer version failed
+#ifdef TRIAL
+// The trial version: runs once beside the factory's program. "On trial" above is something else: any new version proving itself
+bool homeFirst();                   // the original program starts next, whatever happens to us
+enum class Home { Next, Unsure, None };  // it starts next; it is there, but couldn't be chosen; there is none to go back to
+extern Home home;
+#endif
 }
+
+#ifdef TRIAL
+namespace saved {
+bool read(std::string& name, std::string& password);  // the installer's own (firmware/installer/src/saved.cpp). Changes nothing
+}
+#endif
 
 namespace web {
 void begin(ms::Device& device);

@@ -111,6 +111,9 @@ static void start() {
   printf("START slot=%s why=%d fault=%s undone=%d\n", esp_ota_get_running_partition()->label, esp_reset_reason(),
          const_cast<const char*>(FAULT) + 17, update::undone);
   if (update::rescue) printf("RESCUE %d\n", update::rescue);
+#ifdef TRIAL
+  printf("HOME %d\n", int(update::home));
+#endif
 }
 
 namespace panel {
@@ -146,7 +149,14 @@ static ms::Millis toldAt = 0, answerAt = 0;
 
 void begin(bool forceSetup) {
   if (!said) start();  // rescue mode may leave the screen alone
+#ifdef TRIAL
+  std::string name, password;
+  const bool known = saved::read(name, password);
+  if (known) printf("SAVED %s/%s\n", name.c_str(), password.c_str());
+  joining.begin(known, forceSetup, now());
+#else
   joining.begin(true, forceSetup, now());
+#endif
   esp_netif_init();
   esp_event_loop_create_default();
   esp_netif_config_t c = ESP_NETIF_DEFAULT_ETH();

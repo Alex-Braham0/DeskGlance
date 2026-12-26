@@ -142,6 +142,7 @@ def refusals():
     refused("a file with another design inside", "says it is", one, but(design="y2k-desktop"))
     refused("a file with another integration inside", "says it is", one, but(integration="spotify"))
     refused("a file with another version inside", "says it is", one, but(number="0.1.1"))
+    refused("a trial version under an ordinary name", "is a trial version", one, but(number="0.1.0-trial"))
     refused("a file for another box", "says it is", one, but(board="SDPRO"))
     refused("a file for another chip, such as a simulated one", "different kind of chip", one, but(chip=5))
     refused("another project's file", "DeskGlance's", one, but(mark=b"SOMETHING-ELSE"))

@@ -1,0 +1,5 @@
+# Added to sdkconfig.defaults for the trial version only, which must leave the factory's things alone
+# Choosing the next program would otherwise put the original one on trial, and the start-up code could then undo that choice
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=n
+# The radio would otherwise save its measurements in the settings area it shares with the original program
+CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE=n

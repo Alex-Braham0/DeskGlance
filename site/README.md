@@ -52,7 +52,7 @@ Never delete a line or a release. Withdraw the version instead.
 
 Draft a release with the tag `installer-v1`, holding `SDC2-deskglance-installer-1.bin`. Untick **Set as the latest release**, then publish. It needs no line in the catalogue: the site takes the highest number. **It is public at once**, so publish it only when others may use it.
 
-Never attach the rehearsal. The build refuses one even under the installer's name.
+Never attach the rehearsal or a [trial version](../tests/README.md#the-trial-version). The build refuses both, even under another file's name.
 
 ## The list
 

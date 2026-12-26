@@ -97,8 +97,9 @@ def choice(slot):
 
 
 class Box(Virtual):
-    """As the factory leaves it, after the installer was uploaded: the factory's program in one slot and the installer in the other."""
-    def __init__(self, name, fault="none", build="virtual", layout=FACTORY, slot=2, wifi=None, factory=True, more=()):
+    """As the factory leaves it, after the installer was uploaded: the factory's program in one slot and the installer in the other.
+    `app`: another program instead of the installer. `factory`: False for none, or another program."""
+    def __init__(self, name, fault="none", build="virtual", layout=FACTORY, slot=2, wifi=None, factory=True, more=(), app=None):
         self.more, self.folder = more, CACHE / name
         shutil.rmtree(self.folder, ignore_errors=True)
         self.folder.mkdir(parents=True)
@@ -107,8 +108,8 @@ class Box(Virtual):
         photos = bytes(range(256)) * 0x2700
         parts = [(0, (BUILT / build / "bootloader.bin").read_bytes()), (0x8000, layout), (0x9000, storage() if wifi is None else wifi), (0xE000, choice(1 if fault is None else slot))]
         if layout != NEW: parts.append((SLOT_2, photos))
-        if factory: parts.append((second if slot == 1 else SLOT_1, firmware("factory")))
-        if fault is not None: parts.append((SLOT_1 if slot == 1 else second, installer(fault, build)))
+        if factory: parts.append((second if slot == 1 else SLOT_1, factory if isinstance(factory, bytes) else firmware("factory")))
+        if fault is not None: parts.append((SLOT_1 if slot == 1 else second, app or installer(fault, build)))
         for at, part in parts:
             flash[at:at + len(part)] = part
         (self.folder / "flash.bin").write_bytes(flash)

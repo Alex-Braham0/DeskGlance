@@ -80,6 +80,14 @@ static void openSetup() {
   esp_wifi_set_config(WIFI_IF_AP, &c);
 }
 
+static void want(const std::string& name, const std::string& password) {
+  wanted = {};
+  memcpy(wanted.sta.ssid, name.data(), std::min(name.size(), sizeof wanted.sta.ssid));
+  memcpy(wanted.sta.password, password.data(), std::min(password.size(), sizeof wanted.sta.password));
+  wanted.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;  // the strongest of several with the same name
+  wanted.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+}
+
 void begin(bool forceSetup) {
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   esp_netif_init();
@@ -90,13 +98,23 @@ void begin(bool forceSetup) {
   snprintf(host, sizeof host, "deskglance-%02x%02x%02x", mac[3], mac[4], mac[5]);
   esp_netif_set_hostname(station, host);
   wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+#ifdef TRIAL
+  init.nvs_enable = 0;  // the driver mustn't touch the original program's details
+#endif
   if (esp_wifi_init(&init) != ESP_OK) {  // it remembers the network by itself. With broken storage it can still open the setup network
     init.nvs_enable = false;
     ESP_ERROR_CHECK(esp_wifi_init(&init));
   }
+#ifdef TRIAL
+  esp_wifi_set_storage(WIFI_STORAGE_RAM);
+#endif
   esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, heard, nullptr, nullptr);
   esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, heard, nullptr, nullptr);
   esp_wifi_set_mode(WIFI_MODE_STA);
+#ifdef TRIAL
+  std::string name, password;
+  if (saved::read(name, password)) { want(name, password); esp_wifi_set_config(WIFI_IF_STA, &wanted); }
+#endif
   ESP_ERROR_CHECK(esp_wifi_start());
   joining.begin(known(), forceSetup, now());
   mdns_init();
@@ -107,11 +125,7 @@ void begin(bool forceSetup) {
 
 void join(const std::string& name, const std::string& password) {
   if (asked) return;  // still busy with the last one
-  wanted = {};
-  memcpy(wanted.sta.ssid, name.data(), std::min(name.size(), sizeof wanted.sta.ssid));
-  memcpy(wanted.sta.password, password.data(), std::min(password.size(), sizeof wanted.sta.password));
-  wanted.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;  // the strongest of several with the same name
-  wanted.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+  want(name, password);
   asked = true;
 }
 

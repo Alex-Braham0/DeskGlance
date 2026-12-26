@@ -50,6 +50,21 @@ QEMU itself goes in `tools/qemu`: version `esp_develop_9.2.2_20260417`, from Esp
 
 It simulates an ESP32-C3, the nearest chip it has to our ESP32-C2. Stand-ins replace the screen and Wi-Fi drivers. **It can't show** Wi-Fi, the picture on the screen, true speed, or how much memory is left once Wi-Fi is running.
 
+## The trial version
+
+The normal firmware, built with `TRIAL`, to run **once** beside the factory's program and be undone by unplugging. It shows the picture, speed and memory on a real screen before the one-way install.
+
+| Task | How |
+|---|---|
+| Build it, with each design | In PowerShell, in `firmware\device`: `..\..\.venv\Scripts\pio run -e trial -e trial_desktop` |
+| Build it for the simulated chip | The same, with `-e virtual_trial -e virtual_trial_desktop` |
+| Test it. Needs `virtual` too, and the installer's `virtual` | `.venv\Scripts\python tests\test_trial.py`. Add `desktop` for the Y2K Desktop |
+
+- Before anything else it names the original program as the next to start. A crash, a freeze, a power dip or a pulled plug then all lead back
+- It opens the settings area it shares with that program read-only. It uses the saved Wi-Fi details, and forgets its own settings when it ends
+- It refuses updates, which would overwrite the original program. With no original program to go back to, it says so and takes them
+- Never publish it: its version ends in `-trial`, which `site/make.py` refuses
+
 ## Limits
 
 **What the pretend screen can't show:** anything about the chip, Wi-Fi or the screen.

@@ -14,4 +14,7 @@ idf_build_set_property(DEPENDENCIES_LOCK "${CMAKE_BINARY_DIR}/dependencies.lock"
 idf_build_set_property(COMPILE_DEFINITIONS "MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_LIST_DIR}/crypto_smaller.h\"" APPEND)
 idf_build_set_property(COMPILE_OPTIONS "-Oz" APPEND)  # smaller still than -Os. The design's drawing file has its own setting
 set(PROJECT_VER "0.1.0")  # shown on the Wi-Fi and updates page. Change it for every release
+if(TRIAL)
+  string(APPEND PROJECT_VER "-trial")  # site/make.py refuses to publish it
+endif()
 project(deskglance)

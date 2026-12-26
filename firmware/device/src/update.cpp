@@ -46,7 +46,28 @@ static const esp_partition_t* returnable() {
   return strncmp(about.integration, "installer", sizeof about.integration) ? other : nullptr;
 }
 
+#ifdef TRIAL
+Home home = Home::Unsure;
+
+// Before anything that could go wrong. A crash, a freeze, a power dip or pulling the plug then all lead back to the original
+// program, with nothing to count or decide. The same as in ../../installer/src/change.cpp
+bool homeFirst() {
+  constexpr uint32_t FACTORY_SLOT = 0xC0000;
+  const esp_partition_t* other = esp_ota_get_next_update_partition(nullptr);
+  if (!other || (other->size > FACTORY_SLOT && !returnable())) { home = Home::None; return false; }  // the factory's program can't live in our own layout
+  for (int i = 0; i < 3; i++) {
+    esp_err_t e = esp_ota_set_boot_partition(other);  // it checks the whole program first
+    home = e == ESP_OK ? Home::Next : e == ESP_ERR_OTA_VALIDATE_FAILED ? Home::None : Home::Unsure;
+    if (e == ESP_OK) return true;
+  }
+  return false;
+}
+#endif
+
 const char* previous() {
+#ifdef TRIAL
+  if (home != Home::None) return "This is a trial. Unplug the screen for 10 seconds to go back to the original program.";
+#endif
   const esp_partition_t* other = returnable();
   if (!other || esp_ota_set_boot_partition(other) != ESP_OK) return "There is no previous DeskGlance version to go back to.";  // it checks the whole program first
   count("trying", 0);
@@ -85,7 +106,12 @@ static void undo() {
 }
 
 bool begin() {
+#ifdef TRIAL
+  // Any restart ends the trial, so there is nothing to count, approve or undo. With no way back, carry on as if storage were broken
+  if (home == Home::Next) { settled = true; return false; }
+#else
   nvs_open("update", NVS_READWRITE, &store);
+#endif
   // The chip's own start-up code may undo a bad version before we ever hear of it, so compare slots
   int tried = count("trying");
   undone = tried && tried != running();

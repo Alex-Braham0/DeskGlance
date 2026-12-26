@@ -119,7 +119,9 @@ def version(entry, release, out, folder):
         integration, design = pair.split("/")
         name = f"SDC2-deskglance-{integration}-{design}-{number}.bin"
         data = fetch(release, name, MOST, folder)
-        says, should = about(data, name), {"number": number, "board": BOARD, "integration": integration, "design": design}
+        says = about(data, name)
+        need(not says["number"].endswith("-trial"), f"{name} is a trial version, only for running once beside the factory's program. It must never be published")
+        should = {"number": number, "board": BOARD, "integration": integration, "design": design}
         need(says == should, f"{name} says it is {says}")
         (out / "files" / name).write_bytes(data)
         files.append({"integration": integration, "design": design, "board": BOARD, "layout": LAYOUT, "file": "files/" + name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
