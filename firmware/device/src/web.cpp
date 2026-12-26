@@ -236,7 +236,8 @@ static esp_err_t handle(httpd_req_t* r) {
     if (q.method == "GET") { std::string s = wifi::scan(); return reply(r, 200, "application/json", s.data(), s.size()); }
     JsonDocument in;
     std::string name = deserializeJson(in, q.body) ? "" : in["name"] | "", password = in["password"] | "";
-    if (name.empty() || name.size() > 32 || password.size() > 63 || (!password.empty() && password.size() < 8)) return say(r, "Check the network's name and password.");
+    if (name.empty() || name.size() > 32) return say(r, "Enter the network's name, up to 32 characters.");
+    if (password.size() > 63 || (!password.empty() && password.size() < 8)) return say(r, "Wi-Fi passwords have 8 to 63 characters. Leave it empty if the network has none.");
     say(r, nullptr);
     wifi::join(name, password);
     return ESP_OK;

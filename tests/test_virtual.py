@@ -316,6 +316,9 @@ def setup():
         status, _ = v.request("GET", "/generate_204", host="connectivitycheck.gstatic.com")
         check("a phone looking for the internet is sent to the setup page", status == 302, status)
         check("the page lists networks", b"Home" in v.request("GET", "/api/v1/wifi")[1])
+        for name, password, about in (("", "long enough 1", "name"), ("Home", "short", "8 to 63")):
+            status, got = post(v, "/api/v1/wifi", {"name": name, "password": password})
+            check(f"details that can't be right are refused, saying which: {about}", status == 400 and about in str(got), (status, got))
         for name, password, wrong in (("Home", "wrong password", "Wrong password"), ("Nowhere", "long enough 1", "Network not found")):
             check(f"{wrong}: the details are taken", post(v, "/api/v1/wifi", {"name": name, "password": password})[0] == 200)
             check(f"{wrong}: the screen says so", shows(v, wrong, 10), v.screen())

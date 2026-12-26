@@ -164,7 +164,8 @@ static esp_err_t handle(httpd_req_t* r) {
     return httpd_resp_send(r, reinterpret_cast<const char*>(PAGE), sizeof PAGE);
   }
   if (!get && path == "/api/wifi") {
-    if (first.empty() || first.size() > 32 || second.size() > 63 || (!second.empty() && second.size() < 8)) return say(r, "Check the network's name and password.");
+    if (first.empty() || first.size() > 32) return say(r, "Enter the network's name, up to 32 characters.");
+    if (second.size() > 63 || (!second.empty() && second.size() < 8)) return say(r, "Wi-Fi passwords have 8 to 63 characters. Leave it empty if the network has none.");
     say(r, nullptr);
     wifi::join(first, second);
     return ESP_OK;
