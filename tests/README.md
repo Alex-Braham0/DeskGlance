@@ -6,6 +6,7 @@ Every test, and a pretend screen that runs the screen's own code on this PC. No 
 |---|---|
 | Start the screen, then open http://127.0.0.1:8097 | `.venv\Scripts\python tests\clock.py` |
 | Start a second one | `.venv\Scripts\python tests\clock.py --port 8096 --id b00002` |
+| Choose its page's look: `neutral`, `glass` or `desktop` | `.venv\Scripts\python tests\clock.py --look glass` |
 | Run every test, about 2 minutes | `.venv\Scripts\python tests\test.py` |
 | Run some | `.venv\Scripts\python tests\test.py rules connect real` |
 

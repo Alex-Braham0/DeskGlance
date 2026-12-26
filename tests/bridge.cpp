@@ -2,10 +2,14 @@
 #include <map>
 #include <random>
 #include "claude.h"
+#include "desktop_page.h"
 #include "device.h"
+#include "glass_page.h"
+#include "neutral_page.h"
 using namespace ms;
 
 struct Simulated : Platform {
+  explicit Simulated(const Packed& look) : device(*this, claude, look) {}
   std::map<std::string, std::string> saved;
   std::string id_, address_, out;
   int minute = -1;
@@ -18,7 +22,7 @@ struct Simulated : Platform {
   std::string id() override { return id_; }
   std::string address() override { return address_; }
   Claude claude;
-  Device device{*this, claude};
+  Device device;
 };
 
 #define API extern "C" __declspec(dllexport)
@@ -27,8 +31,9 @@ struct Simulated : Platform {
 #define API extern "C" __attribute__((visibility("default")))
 #endif
 
-API Simulated* clock_new(const char* id, const char* address, const char* saved) {
-  auto* c = new Simulated;
+API Simulated* clock_new(const char* id, const char* address, const char* saved, const char* look) {
+  const std::string l = look;
+  auto* c = new Simulated(l == "glass" ? GLASS_PAGE : l == "desktop" ? DESKTOP_PAGE : NEUTRAL_PAGE);
   c->id_ = id; c->address_ = address;
   JsonDocument doc;
   if (!deserializeJson(doc, saved)) for (JsonPairConst p : doc.as<JsonObjectConst>()) c->saved[p.key().c_str()] = p.value() | "";

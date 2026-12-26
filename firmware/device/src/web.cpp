@@ -18,6 +18,7 @@ namespace web {
 
 static ms::Door* door;
 static ms::Device* device = nullptr;  // none in rescue mode
+static const ms::Packed* look;
 
 static std::string header(httpd_req_t* r, const char* name) {
   size_t n = httpd_req_get_hdr_value_len(r, name);
@@ -207,12 +208,7 @@ static esp_err_t handle(httpd_req_t* r) {
     int refused;
     { Lock l; refused = door->refuses(q); }
     if (refused) return reply(r, refused, "text/plain", "Not allowed", 11);
-    if (q.path == "/wifi") {
-      ms::Response a;
-      a.type = "text/html; charset=utf-8";
-      a.rest = {{"", &WIFI_PAGE}};
-      return replyInPieces(r, a, trialWords(true));
-    }
+    if (q.path == "/wifi") return replyInPieces(r, ms::styledPage(WIFI_TOP, *look, {&WIFI_END}), trialWords(true));
     wifi::visited();
     if (q.path == "/api/v1/wifi/state") return progress(r);
     if (upload) {
@@ -274,13 +270,15 @@ static void start() {
   }
 }
 
-void begin(ms::Device& d) {
+void begin(ms::Device& d, const ms::Packed& style) {
   door = device = &d;
+  look = &style;
   start();
 }
 
-void beginRescue(ms::Door& d) {
+void beginRescue(ms::Door& d, const ms::Packed& style) {
   door = &d;
+  look = &style;
   start();
 }
 

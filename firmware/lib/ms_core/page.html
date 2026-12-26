@@ -1,77 +1,35 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DeskGlance</title>
-<h1 id="title">DeskGlance</h1>
-<p>Plain working page. Its look comes later.</p>
-
-<h2>On screen now</h2>
-<pre id="screen"></pre>
-<button id="test">Show a test alert</button>
-
-<h2>Connect a computer</h2>
-<button id="connect">Get a line to copy</button>
-<div id="lines" hidden>
-<p>These work once, for 10 minutes. Use this page on the computer you want to connect.</p>
-<p>Windows: <a id="file">save this file</a> to Downloads, then paste this into PowerShell<br><textarea id="windows" rows="3" cols="70" readonly></textarea></p>
-<p>Mac or Linux: paste this into a terminal<br><textarea id="unix" rows="2" cols="70" readonly></textarea></p>
-</div>
-
-<h2>Connected computers</h2>
+<style>
+<!--style-->
+</style>
+<main>
+<header><h1 id="title">DeskGlance</h1><p id="net"></p></header>
+<div>
+<section id="now"><h2 id="what">On the screen now</h2>
+<div role="status"><p id="head">Looking for the screen</p><p id="sub"></p></div><ul id="cards"></ul></section>
+<section id="link" hidden><h2 id="who">Connected computers</h2>
+<p id="intro" hidden>Your screen is ready. Connect the computer you work on, and the screen starts showing what it's doing.</p>
 <ul id="computers"></ul>
-
-<h2>Settings</h2>
-<form id="settings">
+<p id="full" hidden>The screen holds 8 computers. Disconnect one before you add a new one.</p>
+<p id="told" role="status"></p>
+<button id="connect">Connect a computer</button>
+<div id="steps" hidden><h3 tabindex="-1">Connect a computer</h3>
+<div id="phone"><p>On that computer, open <b id="where"></b> and press <b>Connect a computer</b> there.</p><button id="here">Show the steps here</button></div>
+<div id="how"><p>Do this on the computer you want to connect.</p>
+<div class="seg" role="radiogroup" aria-label="Kind of computer"><label><input type="radio" name="os" value="windows"><span>Windows</span></label><label><input type="radio" name="os" value="unix"><span>Mac or Linux</span></label></div>
+<ol><li data-os="windows"><a id="file" class="button">Save this file</a> to Downloads.<li data-os="windows">Press the Windows key, type <b>powershell</b> and press Enter.<li data-os="unix">Open the <b>Terminal</b> app.
+<li>Copy this line, paste it there and press Enter.<textarea id="line" rows="3" readonly aria-label="Line to paste"></textarea><button id="copy">Copy the line</button> <span id="copied" role="status"></span></ol>
+<p id="wait" role="status"></p></div>
+<div class="pair"><button id="fresh">Get a new line</button><button id="close">Close</button></div></div></section>
+</div>
+<section id="set" hidden><h2>Settings</h2>
+<div class="row"><div><label for="bright">Brightness</label> <span id="level"></span></div><input id="bright" name="brightness" type="range" min="5" max="100" step="5"></div>
 <!--product-->
-<p><label>Name <input name="name" maxlength="24" required></label></p>
-<p><label>Brightness <input name="brightness" type="number" min="5" max="100"></label></p>
-<p><label>Time zone <select name="timezone"></select></label></p>
-<p><a href="/wifi">Wi-Fi and updates</a></p>
-<p><label>New password <input name="password" type="password" autocomplete="new-password"></label> <span id="locked"></span></p>
-<button>Save</button> <span id="saved" role="status"></span>
-</form>
-
-<script>
-const $ = id => document.getElementById(id), form = $("settings");
-const ZONES = { 'UK': 'GMT0BST,M3.5.0/1,M10.5.0', 'Ireland': 'IST-1GMT0,M10.5.0,M3.5.0/1', 'Central Europe': 'CET-1CEST,M3.5.0,M10.5.0/3',
-  'Eastern Europe': 'EET-2EEST,M3.5.0/3,M10.5.0/4', 'India': 'IST-5:30', 'China, Singapore': 'CST-8', 'Japan': 'JST-9',
-  'Sydney': 'AEST-10AEDT,M10.1.0,M4.1.0/3', 'New Zealand': 'NZST-12NZDT,M9.5.0,M4.1.0/3', 'US Eastern': 'EST5EDT,M3.2.0,M11.1.0',
-  'US Central': 'CST6CDT,M3.2.0,M11.1.0', 'US Mountain': 'MST7MDT,M3.2.0,M11.1.0', 'US Pacific': 'PST8PDT,M3.2.0,M11.1.0', 'UTC': 'UTC0' };
-form.elements.timezone.replaceChildren(new Option("UTC", "UTC0"), ...Object.entries(ZONES).filter(z => z[1] !== "UTC0").map(z => new Option(...z)));
-let filled = false;
-async function call(method, path, body) {
-  const r = await fetch(path, { method, body: body && JSON.stringify(body) }), j = await r.json();
-  if (!r.ok) throw Error(j.message);
-  return j;
-}
-function field(e, value) { if (e.type === "checkbox") e.checked = value; else e.value = value; }
-async function refresh() {
-  const s = await call("GET", "/api/v1/status");
-  $("title").textContent = s.settings.name;
-  $("screen").textContent = s.screen.text;
-  $("locked").textContent = s.settings.has_password ? "(a password is set)" : "(none set)";
-  if (!filled) for (const e of form.elements) if (e.name in s.settings) field(e, s.settings[e.name]);
-  filled = true;
-  $("computers").replaceChildren(...s.computers.map(c => {
-    const li = document.createElement("li"), b = document.createElement("button");
-    li.textContent = c.name + (c.seconds_ago === undefined ? " " : `, last heard ${c.seconds_ago} s ago `);
-    b.textContent = "Disconnect";
-    b.onclick = async () => { await call("DELETE", "/api/v1/computers?id=" + c.id); refresh(); };
-    li.append(b);
-    return li;
-  }));
-}
-$("test").onclick = () => call("POST", "/api/v1/test").then(refresh);
-$("connect").onclick = async () => {
-  const c = await call("POST", "/api/v1/code");
-  $("windows").value = c.windows; $("file").href = c.windows_file; $("file").download = `deskglance-${c.code}.ps1`; $("unix").value = c.unix; $("lines").hidden = false;
-};
-form.onsubmit = async e => {
-  e.preventDefault();
-  const out = {};
-  for (const f of form.elements) if (f.name && (f.name !== "password" || f.value))
-    out[f.name] = f.type === "checkbox" ? f.checked : f.type === "number" || f.dataset.number ? +f.value : f.value;
-  try { await call("POST", "/api/v1/settings", out); $("saved").textContent = "Saved"; filled = false; refresh(); }
-  catch (x) { $("saved").textContent = x.message; }
-};
-refresh(); setInterval(() => refresh().catch(() => $("screen").textContent = "The screen isn't answering"), 1000);
-</script>
+<details><summary>Name and password</summary>
+<form><div><label for="name">Name of this screen</label></div><input id="name" name="name" maxlength="24" required autocomplete="off"><button>Save name</button></form>
+<form><div><label for="password">New password for this page</label></div><small id="locked"></small><input id="password" name="password" type="password" maxlength="64" required autocomplete="new-password"><label class="tick"><input id="show" type="checkbox"> Show it</label><button>Save password</button></form></details>
+<a class="row" href="/wifi"><span>Wi-Fi and updates</span></a></section>
+</main>
+<script src="page.js"></script>

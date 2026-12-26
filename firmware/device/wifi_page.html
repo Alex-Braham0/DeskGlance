@@ -1,23 +1,27 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DeskGlance Wi-Fi</title>
-<h1>Wi-Fi and updates</h1>
-<p>Plain working page. Its look comes later.</p>
-<h2>Wi-Fi</h2>
-<form id="join"><p><label>Network <select id="nets"><option value="">Looking...</option></select></label> <button type="button" id="again">Look again</button></p>
-<p id="typed" hidden><label>Its name <input id="name" maxlength="32"></label></p>
-<p><label>Password <input id="password" type="password" maxlength="63" autocomplete="off"></label> <label><input id="show" type="checkbox"> Show</label></p><button>Join</button></form>
-<p>Only 2.4 GHz networks work with this screen.</p>
-<p id="joined" role="status"></p>
-<h2>Update</h2>
-<p>Running <b id="version"></b></p>
-<p><input id="file" type="file" accept=".bin" aria-label="Update file"> <button id="send">Install</button></p>
-<p><progress id="bar" max="1" hidden></progress></p>
+<style>
+<!--style-->
+</style>
+<main>
+<header><h1>Wi-Fi and updates</h1><a href="/">Back to settings</a></header>
+<section><h2>Wi-Fi</h2>
+<form id="join"><label for="nets">Network</label><select id="nets"><option value="">Looking...</option></select><button type="button" id="again">Look again</button>
+<div id="typed" hidden><label for="name">Its name</label><input id="name" maxlength="32"></div>
+<label for="password">Password</label><input id="password" type="password" maxlength="63" autocomplete="off">
+<label class="tick"><input id="show" type="checkbox"> Show it</label><button>Join</button></form>
+<small>Only 2.4 GHz networks work with this screen.</small>
+<p id="joined" class="said" role="status"></p></section>
+<section><h2>Update</h2>
+<div class="stack"><p>Running <b id="version"></b></p>
+<div class="pair"><input id="file" type="file" accept=".bin" aria-label="Update file"><button id="send">Install</button></div>
+<progress id="bar" max="1" aria-label="Sent so far" hidden></progress>
+<p id="updated" class="said" role="status"></p>
 <p id="foreign" hidden><button id="anyway">Install it anyway</button></p>
-<p><button id="back">Go back to the previous program</button></p>
-<p id="updated" role="status"></p>
-<h2>How the screen is doing</h2>
-<p id="health"></p>
+<button id="back">Go back to the previous program</button></div>
+<details class="after"><summary>How the screen is doing</summary><p id="health"></p></details></section>
+</main>
 <script>
 const $ = id => document.getElementById(id), wait = s => new Promise(r => setTimeout(r, s * 1000));
 let busy = false, room = 0;

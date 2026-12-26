@@ -1,6 +1,7 @@
 """A pretend clock that runs the real clock code on this PC.
     .venv/Scripts/python tests/clock.py             open http://127.0.0.1:8097
     .venv/Scripts/python tests/clock.py --port 8096 --id b00002     a second clock
+    .venv/Scripts/python tests/clock.py --look glass    its page in a design's look: neutral, glass or desktop
 What it saves goes in tests/data, and survives a restart as on a real clock."""
 import argparse, ctypes, glob, json, os, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
@@ -31,7 +32,7 @@ def build():
         except OSError: pass  # another clock is using it
     cxx = [sys.executable, "-m", "ziglang", "c++", "-std=c++17", "-O1", "-Wall", "-Wextra", "-fno-exceptions", "-fsanitize=undefined",
            "-DARDUINOJSON_USE_DOUBLE=0", "-DARDUINOJSON_ENABLE_STD_STRING=1",
-           *(f"-I{FIRMWARE / 'lib' / lib / 'src'}" for lib in ("ms_core", "ms_claude")), "-isystem", str(arduino_json)]
+           *(f"-I{FIRMWARE / 'lib' / lib / 'src'}" for lib in ("ms_core", "ms_claude", "ms_glass", "ms_desktop")), "-isystem", str(arduino_json)]
     newest_header = max(f.stat().st_mtime for f in [*headers, Path(__file__)])
 
     def one(source):
@@ -58,7 +59,7 @@ def build():
 def load(dll):
     lib = ctypes.CDLL(str(dll))
     p, s, i, n = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int, ctypes.c_int64
-    lib.clock_new.restype, lib.clock_new.argtypes = p, [s, s, s]
+    lib.clock_new.restype, lib.clock_new.argtypes = p, [s, s, s, s]
     lib.clock_free.argtypes, lib.clock_set.argtypes = [p], [p, i, i]
     lib.clock_saved.restype, lib.clock_saved.argtypes = s, [p]
     lib.clock_step.restype, lib.clock_step.argtypes = s, [p, n]
@@ -70,9 +71,9 @@ def load(dll):
 class Clock:
     """The clock's code with nothing around it. Time only moves when you say so."""
 
-    def __init__(self, lib, id="a00001", address="127.0.0.1:8097", saved=None):
+    def __init__(self, lib, id="a00001", address="127.0.0.1:8097", saved=None, look="neutral"):
         self.lib, self.address, self.lock = lib, address, threading.Lock()
-        self.p = lib.clock_new(id.encode(), address.encode(), json.dumps(saved or {}).encode())
+        self.p = lib.clock_new(id.encode(), address.encode(), json.dumps(saved or {}).encode(), look.encode())
 
     def close(self):
         self.lib.clock_free(self.p)
@@ -104,7 +105,7 @@ class Clock:
 class Served(Clock):
     """A clock on the network, running in real time."""
 
-    def __init__(self, lib, port=0, id="a00001", folder=None):
+    def __init__(self, lib, port=0, id="a00001", folder=None, look="neutral"):
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -135,7 +136,7 @@ class Served(Clock):
         self.server.daemon_threads = True
         self.server.handle_error = lambda *_: None  # a sender hanging up early is normal
         self.started, self.heard, self.screens, self.running = time.monotonic(), [], [], True
-        super().__init__(lib, id, f"127.0.0.1:{self.server.server_address[1]}", self.kept)
+        super().__init__(lib, id, f"127.0.0.1:{self.server.server_address[1]}", self.kept, look)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -169,8 +170,9 @@ if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("--port", type=int, default=8097)
     a.add_argument("--id", default="a00001")
+    a.add_argument("--look", choices=("neutral", "glass", "desktop"), default="neutral", help="how the page looks")
     a = a.parse_args()
-    clock = Served(load(build()), a.port, a.id, HERE / "data")
+    clock = Served(load(build()), a.port, a.id, HERE / "data", a.look)
     print(f"Pretend clock {a.id}: open http://{clock.address}", flush=True)
     shown = 0
     while True:

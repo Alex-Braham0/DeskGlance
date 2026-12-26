@@ -1,4 +1,6 @@
-<p><label>Flash <select name="flash"><option value="on">On<option value="gentle">Gentle<option value="off">Off</select></label></p>
-<p><label><input name="quiet" type="checkbox"> Quiet hours: no flashing, dimmed screen</label>
-<label>from <input name="quiet_from" type="time"></label> <label>to <input name="quiet_to" type="time"></label></p>
-<p><label>Show finished sessions for <select name="keep_minutes" data-number="1"><option value="1">1 minute<option value="5">5 minutes<option value="15">15 minutes</select></label></p>
+<div class="row" data-one="session"><div><span id="fl">Flash for alerts</span></div><div class="seg" role="radiogroup" aria-labelledby="fl"><label><input type="radio" name="flash" value="on"><span>On</span></label><label><input type="radio" name="flash" value="gentle"><span>Gentle</span></label><label><input type="radio" name="flash" value="off"><span>Off</span></label></div><button id="test">Show a test alert</button></div>
+<div class="row"><div><span id="kl">Show finished sessions for</span></div><div class="seg" role="radiogroup" aria-labelledby="kl"><label><input type="radio" name="keep_minutes" value="1"><span>1 min</span></label><label><input type="radio" name="keep_minutes" value="5"><span>5 min</span></label><label><input type="radio" name="keep_minutes" value="15"><span>15 min</span></label></div></div>
+<div class="row"><div><label for="quiet">Quiet hours</label><small>No flashing, and a dimmer screen</small></div><input id="quiet" name="quiet" type="checkbox" role="switch"></div>
+<div data-if="quiet" class="sub"><div class="row"><div><label for="from">From</label></div><input id="from" name="quiet_from" type="time"></div>
+<div class="row"><div><label for="to">To</label></div><input id="to" name="quiet_to" type="time"></div>
+<div class="row"><div><label for="zone">Time zone</label></div><select id="zone" name="timezone"></select></div></div>

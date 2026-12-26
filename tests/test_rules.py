@@ -1,5 +1,5 @@
 """The clock's rules, with pretend time, so hours take moments."""
-import base64, json, random
+import base64, json, random, re
 import clock as sandbox
 from check import check, run
 
@@ -347,8 +347,13 @@ def whole():
     """Pages and programs are kept compressed and sent in pieces, so compare them with what they were made from."""
     d = Desk()
     source = lambda f: (sandbox.HERE.parent / "firmware/lib" / f).read_bytes().replace(b"\r\n", b"\n")
-    page = source("ms_core/page.html").replace(b"<!--product-->", source("ms_claude/page_section.html"))
-    check("the page is exactly its source", d.c.request(d.t, "GET", "/")[1] == page)
+    page = source("ms_core/page.html").replace(b"<!--product-->\n", source("ms_claude/page_section.html")).replace(b'<script src="page.js"></script>', b"<script>\n" + source("ms_core/page.js") + b"</script>")
+    for look, style in (("neutral", "ms_core/neutral_page.css"), ("glass", "ms_glass/glass_page.css"), ("desktop", "ms_desktop/desktop_page.css")):
+        got = sandbox.Clock(lib, look=look).request(0, "GET", "/")[1]
+        check(f"the page is exactly its sources, with the {look} look", got == page.replace(b"<!--style-->\n", source("ms_core/page.css") + source(style)))
+    asked = set(re.findall(rb' name="(\w+)"', page)) - {b"viewport", b"os"}
+    known = set(json.loads(d.c.request(d.t, "GET", "/api/v1/status")[1])["settings"]) - {"has_password"} | {"password"}
+    check("the page offers every setting there is, and no others", {a.decode() for a in asked} == known, (asked, known))
     for kind in ("ps1", "sh"):
         got = d.c.request(d.t, "GET", f"/connect/{d.post('/api/v1/code')[1]['code']}.{kind}")[1]
         check(f"the {kind} program is whole, with its start and end", source(f"ms_claude/helper/deskglance.{kind}") in got and got.startswith(b"$folder" if kind == "ps1" else b"set -e") and got.endswith(b"\n"), got[-200:])

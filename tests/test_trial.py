@@ -141,7 +141,7 @@ def alone():
         try:
             check(f"{name}: it starts, and doesn't claim a way back", v.ready() and v.find("HOME 2"), v.lines[-10:])
             check(f"{name}: the screen says so", shows(v, "No way back"), v.screen())
-            check(f"{name}: so does its page, which still offers updates", b"can't go back" in v.request("GET", "/wifi")[1] and b"display:none" not in v.request("GET", "/wifi")[1])
+            check(f"{name}: so does its page, which still offers updates", b"can't go back" in v.request("GET", "/wifi")[1] and b"#back{display:none}" not in v.request("GET", "/wifi")[1])
             before = v.flash(0x8000, 0x6000)
             status, got = v.json("/api/v1/update", firmware("chosen"))
             check(f"{name}: an update is taken", status == 200, got)

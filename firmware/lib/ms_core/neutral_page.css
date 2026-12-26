@@ -1,0 +1,6 @@
+/* The plain look, for a design that has none of its own. Follows the phone's light or dark setting */
+:root{--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--bg:#eef0f1;--panel:#fff;--ink:#16191c;--soft:#555c63;--line:#dcdfe2;--edge:#7d858c;--field:#fff;--accent:#1f4e79;--on:#fff;--good:#1a7f45;--bad:#b3261e;--on-bad:#fff;--warn:#fff0c2;--warn-ink:#3d2e00;--focus:#c2570c;--slab:#1c2126;--slab-ink:#fff;--slab-rule:#ffffff2e;--r:14px;--rs:9px}
+[data-scene=needs_you]{--slab:#ffc247;--slab-ink:#16191c;--slab-rule:#0003}
+[data-scene=finished],[data-scene=test]{--slab:#17693b}
+[data-scene=error],[data-scene=lost]{--slab:#9c211a}
+@media(prefers-color-scheme:dark){:root{--scheme:dark;--bg:#111417;--panel:#1b1f23;--ink:#eceff1;--soft:#a9b1b8;--line:#30363c;--field:#23282d;--accent:#9ccbf2;--on:#0d1a26;--good:#4cc380;--bad:#ff9a91;--on-bad:#2b0503;--warn:#4a3a08;--warn-ink:#ffeebd;--focus:#ffb061;--slab:#2c343c}}

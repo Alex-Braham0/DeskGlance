@@ -87,12 +87,15 @@ Response Device::handle(const Request& r, Millis now) {
   return fail(404, "unknown", "There is nothing here.");
 }
 
-Response Device::page() const {
+Response styledPage(const Packed& top, const Packed& look, std::initializer_list<const Packed*> rest) {
   Response r;
   r.type = "text/html; charset=utf-8";
-  r.rest = {{"", &CORE_TOP}, {"", &product_.pageSection()}, {"", &CORE_END}};
+  r.rest = {{"", &top}, {"", &PAGE_LAYOUT}, {"", &look}};
+  for (const Packed* p : rest) r.rest.push_back({"", p});
   return r;
 }
+
+Response Device::page() const { return styledPage(PAGE_TOP, look_, {&PAGE_MIDDLE, &product_.pageSection(), &PAGE_END}); }
 
 Response Device::status(Millis now) const {
   JsonDocument doc;

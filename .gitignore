@@ -21,6 +21,7 @@ sdkconfig.*
 !sdkconfig.defaults*
 !sdkconfig.plain
 firmware/lib/ms_core/src/page.h
+firmware/lib/*/src/*_page.h
 firmware/lib/ms_claude/src/helpers.h
 firmware/device/src/wifi_page.h
 

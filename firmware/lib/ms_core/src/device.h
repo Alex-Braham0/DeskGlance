@@ -1,5 +1,6 @@
 #pragma once
 #include <ArduinoJson.h>
+#include <initializer_list>
 #include <string>
 #include <vector>
 #include "computers.h"
@@ -19,6 +20,9 @@ struct Response {
   struct Piece { std::string text; const Packed* packed = nullptr; };  // one or the other
   std::vector<Piece> rest;  // comes after the body. Kept packed, so that it is only unpacked as it is sent
 };
+
+// A web page: its top, the shared layout, how the design wants it to look, and the rest. Each look is a style sheet, <design>_page.css
+Response styledPage(const Packed& top, const Packed& look, std::initializer_list<const Packed*> rest);
 
 // One version of the firmware: Claude, Spotify or Linked. It supplies its own data, rules and settings.
 class Product {
@@ -57,7 +61,7 @@ class Door {
 // What every version shares: the clock's web address handling, settings and connected computers.
 class Device : public Door {
  public:
-  Device(Platform& p, Product& product) : Door(p), product_(product), computers_(p) {}
+  Device(Platform& p, Product& product, const Packed& look) : Door(p), product_(product), look_(look), computers_(p) {}
   void begin();
   Response handle(const Request& r, Millis now);
   const std::string& timezone() const { return timezone_; }
@@ -77,6 +81,7 @@ class Device : public Door {
   Response fail(int status, const char* error, const char* words) const;
 
   Product& product_;
+  const Packed& look_;
   Computers computers_;
   std::string name_ = "DeskGlance", timezone_ = "UTC0";
   int brightness_ = 80;

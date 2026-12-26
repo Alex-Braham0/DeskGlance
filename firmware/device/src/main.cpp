@@ -111,7 +111,7 @@ static ms::Show show(const Integration& claude, const ms::Device& device) {
 [[noreturn]] static void rescue() {
   static ms::Door door{platform};
   door.begin();
-  web::beginRescue(door);
+  web::beginRescue(door, DESIGN_PAGE);
   for (std::string shown;;) {
     esp_task_wdt_reset();
     wifi::loop();
@@ -136,10 +136,10 @@ static ms::Show show(const Integration& claude, const ms::Device& device) {
 [[noreturn]] static void normal() {
   // Made here and not earlier, so that a crash while making them is counted, and rescue mode never makes them
   static Integration claude;
-  static ms::Device device{platform, claude};
+  static ms::Device device{platform, claude, DESIGN_PAGE};
   static Look design;
   device.begin();
-  web::begin(device);
+  web::begin(device, DESIGN_PAGE);
   design.begin(true, ABOUT.integrationName);
   int light = -1;
   constexpr ms::Millis FRAME = 50;

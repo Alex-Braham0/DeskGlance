@@ -58,8 +58,8 @@ bool read(std::string& name, std::string& password);  // the installer's own (fi
 #endif
 
 namespace web {
-void begin(ms::Device& device);
-void beginRescue(ms::Door& door);   // only the Wi-Fi and updates page
+void begin(ms::Device& device, const ms::Packed& look);  // look: the design's style for the pages
+void beginRescue(ms::Door& door, const ms::Packed& look);  // only the Wi-Fi and updates page
 bool answers();                     // asks our own page over the network, as a visitor would
 }
 

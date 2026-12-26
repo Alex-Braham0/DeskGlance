@@ -1,0 +1,21 @@
+/* The settings page in the Y2K Desktop look */
+:root{--font:Tahoma,Verdana,"DejaVu Sans",sans-serif;--bg:#7fa9e4;--panel:#c3c3c8;--ink:#101018;--soft:#33333d;--line:#9a9aa3;--edge:#101018;--field:#fff;--accent:#0a1a8c;--on:#fff;--good:#0b6b2c;--bad:#8c0a14;--on-bad:#fff;--warn:#ffffe1;--warn-ink:#101018;--focus:#101018;--slab:#c3c3c8;--slab-ink:#101018;--slab-rule:#9a9aa3;--bar:#0a1a8c 45%,#2c8be6;--r:0;--rs:0}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='256' viewBox='0 0 100 64' shape-rendering='crispEdges'%3E%3Cpath stroke='%23fff' d='M22 6h1M24 6h1M26 6h1M28 6h1M30 6h1M32 6h1M62 6h1M64 6h1M66 6h1M68 6h1M70 6h1M23 7h1M25 7h1M27 7h1M29 7h1M31 7h1M61 7h11M20 8h1M22 8h11M34 8h1M60 8h19M80 8h1M82 8h1M21 9h13M61 9h21M18 10h1M20 10h15M36 10h1M62 10h1M64 10h1M66 10h1M68 10h1M70 10h9M80 10h1M82 10h1M19 11h1M21 11h13M35 11h1M10 12h1M12 12h1M14 12h1M16 12h1M18 12h1M20 12h15M36 12h1M38 12h1M40 12h1M42 12h1M44 12h1M11 13h1M13 13h29M43 13h1M8 14h1M10 14h1M12 14h33M46 14h1M9 15h1M11 15h35M8 16h1M10 16h35M46 16h1M48 16h1M9 17h1M11 17h35M6 18h1M8 18h1M10 18h1M12 18h33M46 18h1M9 19h1M11 19h1M13 19h29M43 19h1M10 20h1M12 20h1M14 20h1M16 20h21M38 20h1M40 20h1M42 20h1M44 20h1M17 21h1M19 21h1M21 21h1M23 21h1M25 21h1M27 21h1M29 21h1M31 21h1M33 21h1M35 21h1M76 34h1M78 34h1M80 34h1M82 34h1M84 34h1M86 34h1M88 34h1M77 35h1M79 35h1M81 35h1M83 35h1M85 35h1M87 35h1M74 36h1M76 36h1M78 36h9M88 36h1M90 36h1M75 37h1M77 37h11M89 37h1M64 38h1M66 38h1M68 38h1M70 38h1M72 38h1M74 38h1M76 38h13M90 38h1M65 39h1M67 39h1M69 39h1M71 39h1M73 39h1M75 39h15M60 40h1M62 40h1M64 40h1M66 40h9M76 40h13M90 40h1M92 40h1M61 41h1M63 41h27M91 41h1M93 41h1M58 42h1M60 42h1M62 42h33M96 42h1M98 42h1M59 43h1M61 43h35M97 43h1M58 44h1M60 44h37M98 44h1M59 45h1M61 45h37M58 46h1M60 46h1M62 46h35M98 46h1M61 47h1M63 47h33M97 47h1M58 48h1M60 48h1M62 48h1M64 48h31M96 48h1M98 48h1M63 49h1M65 49h1M67 49h1M69 49h21M91 49h1M93 49h1M95 49h1M64 50h1M66 50h1M68 50h1M70 50h1M72 50h1M74 50h1M76 50h1M78 50h1M80 50h1M82 50h1M84 50h1M86 50h1M88 50h1M90 50h1M92 50h1M94 50h1' transform='translate(0 .5)'/%3E%3C/svg%3E"),linear-gradient(#5d8fdc,#a8c8f0)}
+header,section,#now{border:2px solid;border-color:#fff #101018 #101018 #fff;box-shadow:inset -1px -1px #80808a,inset 1px 1px #e6e6ea}
+header{background:var(--panel);padding:8px 14px}
+#net{color:inherit}
+#net:before,[role=switch],[role=switch]:before,ol li:before{border-radius:0!important}
+section{padding:4px 14px 14px}
+h2,#now h2{margin:0 -10px 12px;padding:6px 10px;color:#fff;font:700 15px/1.3 var(--font);background:linear-gradient(90deg,var(--bar))}
+button,.button{border:2px solid;border-color:#fff #101018 #101018 #fff;background:var(--panel);box-shadow:inset -1px -1px #80808a}
+button:active{border-color:#101018 #fff #fff #101018}
+.main,form button:not([type]),#copy{color:var(--ink);background:var(--panel);border-color:#fff #101018 #101018 #fff}
+.main:not(:focus-visible),form button:not([type]):not(:focus-visible),#copy:not(:focus-visible){outline:1px solid #101018}
+.risk{color:#fff;background:var(--bad)}
+select,textarea,.seg,input:not([type=radio],[type=checkbox],[type=range]){border:2px solid!important;border-color:#80808a #fff #fff #80808a!important;box-shadow:inset 1px 1px #202028}
+[data-scene=needs_you]{--bar:#8f4600 60%,#ffc02a}
+[data-scene=finished],[data-scene=test]{--bar:#0b6b2c 60%,#46cf5a}
+[data-scene=error],[data-scene=lost]{--bar:#8c0a14 60%,#f0584a}
+input[type=range]{appearance:none;background:linear-gradient(#80808a,#fff) center/100% 6px no-repeat}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:16px;height:30px;background:#c3c3c8;border:2px solid;border-color:#fff #101018 #101018 #fff}
+input[type=range]::-moz-range-thumb{width:12px;height:26px;border-radius:0;background:#c3c3c8;border:2px solid;border-color:#fff #101018 #101018 #fff}

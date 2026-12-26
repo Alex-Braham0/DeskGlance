@@ -1,0 +1,13 @@
+/* The settings page in the Liquid Glass look */
+:root{--scheme:dark;--font:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--bg:#0b0a1c;--panel:#17205ca3;--ink:#fff;--soft:#c9cef0;--line:#ffffff24;--edge:#8f9ae6;--field:#0c1238a6;--accent:#fff;--on:#10143a;--good:#3cf082;--bad:#ff9c96;--on-bad:#2b0503;--warn:#ff9c00;--warn-ink:#17120a;--focus:#ffc861;--slab:#2340b0b3;--slab-line:#a9b8ff80;--slab-ink:#fff;--slab-rule:#ffffff3d;--count:#10143a;--r:26px;--rs:22px}
+/* The light sits still and is smooth already, so clear panels look like frosted glass without any blur to work out */
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='a'%3E%3CfeTurbulence baseFrequency='.8' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .22 0 0 0 -.05'/%3E%3C/filter%3E%3Cpath filter='url(%23a)' d='M0 0h160v160H0z'/%3E%3C/svg%3E"),radial-gradient(70vmax 60vmax at 0 15%,#5c33e0,#5c33e000),radial-gradient(70vmax 60vmax at 100% 70%,#1650e0,#1650e000),#0b0a1c}
+section{border-color:#a9b8ff80;box-shadow:inset 0 1px 1px #ffffff8c,inset 0 0 14px #7da2ff59,0 8px 24px #0004}
+#net{color:#fff}
+#head{font-size:38px}
+#cards li{border:1px solid #a9b8ff8c;border-radius:18px;background:#0c1c6680;padding:8px 14px;margin-top:8px;box-shadow:inset 0 1px 1px #fff6}
+.seg,button,.button{box-shadow:inset 0 1px 1px #ffffff59}
+[data-scene=needs_you]{--slab:#ff9c00;--slab-ink:#17120a}
+[data-scene=finished],[data-scene=test]{--slab:#3cdc80;--slab-ink:#0a1710}
+[data-scene=error],[data-scene=lost]{--slab:#ff766e;--slab-ink:#200606}
+[data-scene=needs_you] li,[data-scene=finished] li,[data-scene=error] li{background:#ffffff38!important;border-color:#fff9!important}
