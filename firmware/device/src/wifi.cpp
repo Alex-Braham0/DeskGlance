@@ -71,6 +71,8 @@ std::string setupName() {
 }
 
 static void openSetup() {
+  static bool answering = false;  // only the setup network needs this, so until then its memory stays free
+  if (!answering) answering = xTaskCreate(names, "names", 2048, nullptr, 2, nullptr) == pdPASS;
   wifi_config_t c = {};
   std::string name = setupName();
   memcpy(c.ap.ssid, name.c_str(), name.size());
@@ -120,7 +122,6 @@ void begin(bool forceSetup) {
   mdns_init();
   mdns_hostname_set(host);
   mdns_service_add(nullptr, "_http", "_tcp", 80, nullptr, 0);
-  xTaskCreate(names, "names", 2048, nullptr, 2, nullptr);
 }
 
 void join(const std::string& name, const std::string& password) {

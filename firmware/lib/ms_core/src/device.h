@@ -1,6 +1,7 @@
 #pragma once
 #include <ArduinoJson.h>
 #include <string>
+#include <vector>
 #include "computers.h"
 #include "platform.h"
 #include "unpack.h"
@@ -15,6 +16,8 @@ struct Request {
 struct Response {
   int status = 200;
   std::string body, type = "application/json";
+  struct Piece { std::string text; const Packed* packed = nullptr; };  // one or the other
+  std::vector<Piece> rest;  // comes after the body. Kept packed, so that it is only unpacked as it is sent
 };
 
 // One version of the firmware: Claude, Spotify or Linked. It supplies its own data, rules and settings.

@@ -305,6 +305,17 @@ def connecting():
           and "Half" not in d.c.request(d.t, "GET", "/api/v1/status")[1].decode() and '"off"' not in d.c.request(d.t, "GET", "/api/v1/status")[1].decode())
 
 
+def whole():
+    """Pages and programs are kept compressed and sent in pieces, so compare them with what they were made from."""
+    d = Desk()
+    source = lambda f: (sandbox.HERE.parent / "firmware/lib" / f).read_bytes().replace(b"\r\n", b"\n")
+    page = source("ms_core/page.html").replace(b"<!--product-->", source("ms_claude/page_section.html"))
+    check("the page is exactly its source", d.c.request(d.t, "GET", "/")[1] == page)
+    for kind in ("ps1", "sh"):
+        got = d.c.request(d.t, "GET", f"/connect/{d.post('/api/v1/code')[1]['code']}.{kind}")[1]
+        check(f"the {kind} program is whole, with its start and end", source(f"ms_claude/helper/deskglance.{kind}") in got and got.startswith(b"$folder" if kind == "ps1" else b"set -e") and got.endswith(b"\n"), got[-200:])
+
+
 def safety():
     d = Desk()
     r = d.c.request
@@ -360,4 +371,4 @@ def nonsense():
 
 
 if __name__ == "__main__":
-    run(life_of_a_turn, testing, needing_you, several, together, out_of_order, helpers, how_many, flashing, forgetting, connecting, safety, nonsense)
+    run(life_of_a_turn, testing, needing_you, several, together, out_of_order, helpers, how_many, flashing, forgetting, connecting, whole, safety, nonsense)

@@ -60,6 +60,10 @@ API const char* clock_handle(Simulated* c, int64_t now, const char* method, cons
   *status = a.status;
   snprintf(type, 64, "%s", a.type.c_str());
   c->out = a.body;
+  for (const Response::Piece& p : a.rest) {
+    c->out += p.text;
+    if (p.packed && !unpack(*p.packed, [](void* to, const char* data, size_t size) { static_cast<std::string*>(to)->append(data, size); return true; }, &c->out)) c->out = "damaged";
+  }
   *length = int(c->out.size());
   return c->out.c_str();
 }

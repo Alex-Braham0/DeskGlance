@@ -90,11 +90,7 @@ Response Device::handle(const Request& r, Millis now) {
 Response Device::page() const {
   Response r;
   r.type = "text/html; charset=utf-8";
-  unpack(CORE_PAGE, r.body);
-  static const char GAP[] = "<!--product-->";
-  std::string section;
-  unpack(product_.pageSection(), section);
-  r.body.replace(r.body.find(GAP), sizeof GAP - 1, section);
+  r.rest = {{"", &CORE_TOP}, {"", &product_.pageSection()}, {"", &CORE_END}};
   return r;
 }
 
@@ -186,9 +182,8 @@ Response Device::connector(const std::string& file, Millis now) {
                      "folder=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/deskglance\"\n"
                      "mkdir -p \"$folder\"\n"
                      "cat > \"$folder/deskglance.sh\" <<'DESKGLANCE_END'\n";
-  r.body.reserve(r.body.size() + product_.helper(windows).size + 512);
-  unpack(product_.helper(windows), r.body);
-  r.body += windows ? "\n'@\n"
+  r.rest = {{"", &product_.helper(windows)}, {""}};
+  r.rest[1].text = windows ? "\n'@\n"
                       "[IO.File]::WriteAllText($file, $text)\n"
                       "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $file" + arguments + "\nexit $LASTEXITCODE\n"
                     : "DESKGLANCE_END\n"

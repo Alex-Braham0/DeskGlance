@@ -212,7 +212,7 @@ void Glass::inked(uint16_t* out, int x, int n, Paint p, uint32_t drb, uint32_t d
     uint32_t rb = p.rb + p.grainRb * grain[i];
     int r = rb >> 16, b = rb & 0xFFFF, g = p.g + p.grainG * grain[i];
     r += (t - r) * a >> 8; g += (t - g) * a >> 8; b += (t - b) * a >> 8;
-    out[x + i] = red_[r >> 6] | green_[g >> 6] | blue_[b >> 6];
+    out[x + i] = screen(r, g, b);
   }
 }
 
@@ -256,7 +256,7 @@ void Glass::run(uint16_t* out, int x, int n, const Spot& a, const Spot& b) const
     uint32_t rb = p.rb + p.grainRb * noise;
     int R = rb >> 16, G = p.g + p.grainG * noise, B = rb & 0xFFFF;
     R += (t - R) * (red + (red >> 7)) >> 8; G += (t - G) * (green + (green >> 7)) >> 8; B += (t - B) * (blue + (blue >> 7)) >> 8;
-    out[i] = red_[R >> 6] | green_[G >> 6] | blue_[B >> 6];
+    out[i] = screen(R, G, B);
   }
 }
 

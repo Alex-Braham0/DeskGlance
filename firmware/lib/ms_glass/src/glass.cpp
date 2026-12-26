@@ -15,14 +15,22 @@ const uint8_t* const Glass::sharing_ = text_data;
 
 static float smoothf(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); }
 // Smaller than the library's own, and exact to a thousandth of a pixel
-static float sine(float x) {
+static constexpr float sine(float x) {
   x *= .15915494f;
-  x -= floorf(x + .5f);  // now half a turn either way
+  int whole = int(x + .5f);
+  x -= float(whole - (float(whole) > x + .5f));  // now half a turn either way
   if (x > .25f) x = .5f - x; else if (x < -.25f) x = -.5f - x;
   x *= 6.2831853f;
   float q = x * x;
   return x * (1 + q * (-1 / 6.f + q * (1 / 120.f + q * (-1 / 5040.f + q / 362880))));
 }
+struct Turn { int16_t v[257]; };  // one whole turn, worked out while building so that it takes no memory
+static constexpr Turn makeTurn() {
+  Turn t{};
+  for (int i = 0; i < 257; i++) t.v[i] = int16_t(16384 * sine(i / 256.f * 6.283185f));
+  return t;
+}
+static constexpr Turn TURN = makeTurn();
 static float wave(Millis now, float rate, float offset = 0) {
   int period = int(6283.1853f / rate);
   return sine(float(int(now % period)) * rate / 1000 + offset);
@@ -48,12 +56,11 @@ void Glass::begin(bool highByteFirst, const char*) {
   for (int i = 0; i < TALL; i++) line_[i] = words_[i];
   auto level = [](int i, float size, int most) { return std::clamp(int((i - 8) / size + .5f), 0, most); };
   for (int i = 0; i < 400; i++) {
-    uint16_t c[3] = {uint16_t(level(i, 8.226f, 31) << 11), uint16_t(level(i, 4.048f, 63) << 5), uint16_t(level(i, 8.226f, 31))};
-    if (highByteFirst) for (uint16_t& v : c) v = uint16_t(v << 8 | v >> 8);
-    red_[i] = c[0]; green_[i] = c[1]; blue_[i] = c[2];
+    uint16_t g = uint16_t(level(i, 4.048f, 63) << 5);
+    green_[i] = highByteFirst ? uint16_t(g << 8 | g >> 8) : g;
+    redBlue_[i] = uint8_t(level(i, 8.226f, 31) << 3);
   }
   for (int i = 0; i < 52; i++) shine_[i] = uint8_t(255 * sine(i / 51.f * 3.14159f));
-  for (int i = 0; i < 257; i++) sine_[i] = int16_t(16384 * sine(i / 256.f * 6.283185f));
 }
 
 // ---- Words
@@ -352,7 +359,7 @@ void Glass::frame(const Show& s, Millis now) {
   amp_ = wavy_ ? int(amp) + 1 : 0;
   int ax = int(amp * 16), ay = int(amp * .8f * 16);
   uint32_t px = uint32_t(int(now % 2027) * 65536 / 2027), py = uint32_t(int(now % 2417) * 65536 / 2417);
-  auto turn = [&](uint32_t a) { int i = a >> 8 & 255; return sine_[i] + ((sine_[i + 1] - sine_[i]) * int(a & 255) >> 8); };
+  auto turn = [&](uint32_t a) { int i = a >> 8 & 255; return TURN.v[i] + ((TURN.v[i + 1] - TURN.v[i]) * int(a & 255) >> 8); };
   if (wavy_) for (int i = 0; i < N; i++, px += 542, py += 428) { rowShift_[i] = int8_t(-(turn(px) * ax >> 14)); columnShift_[i] = int8_t(-(turn(py) * ay >> 14)); }
   ink_.clear();
   if (gone < 1) for (Ink i : old_) {

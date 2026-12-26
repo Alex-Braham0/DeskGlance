@@ -69,7 +69,10 @@ class Glass {
   // Two colours share one number, so that both move with one sum: red (or nothing) above, blue (or green) below, in 1/64 parts
   struct Paint { uint32_t rb, g, grainRb, grainG; };
   static Paint paint(const Spot& s);
-  uint16_t dot(uint32_t rb, uint32_t g) const { return red_[rb >> 22] | green_[g >> 6] | blue_[rb >> 6 & 1023]; }
+  uint16_t screen(int r, int g, int b) const {  // from 1/64 parts to the screen's own colours. Red and blue have the same steps
+    return uint16_t(swap_ ? redBlue_[r >> 6] | green_[g >> 6] | redBlue_[b >> 6] << 5 : redBlue_[r >> 6] << 8 | green_[g >> 6] | redBlue_[b >> 6] >> 3);
+  }
+  uint16_t dot(uint32_t rb, uint32_t g) const { return screen(int(rb >> 16), int(g), int(rb & 0xFFFF)); }
   // All three colours in one number, for the smooth parts: red, green and blue, each with 5 more bits than the screen shows
   struct Smooth { int up[3], down[3]; };
   struct Block { uint32_t left, right, downLeft, downRight, grain; };
@@ -124,9 +127,9 @@ class Glass {
   uint32_t cells_[TALL];  // which 8-pixel cells of each row have any words
 
   bool swap_ = false;
-  uint16_t red_[400], green_[400], blue_[400];
+  uint16_t green_[400];
+  uint8_t redBlue_[400];  // 0 to 31, times 8
   uint8_t shine_[52];
-  int16_t sine_[257];
 };
 
 }  // namespace glass

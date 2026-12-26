@@ -1,4 +1,5 @@
 #include "unpack.h"
+#include <memory>
 
 namespace ms {
 namespace {
@@ -46,15 +47,20 @@ int extra(Bits& in, int s, int step, int base) {  // lengths and distances grow 
 
 }  // namespace
 
-void unpack(const Packed& p, std::string& to) {
+bool unpack(const Packed& p, bool (*to)(void*, const char*, size_t), void* with) {
   static const uint8_t ORDER[] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
   Bits in{p.data, p.data + p.packed};
-  const size_t start = to.size(), most = start + p.size;
-  to.reserve(most);
+  std::unique_ptr<char[]> window(new char[WINDOW]);
+  size_t made = 0;
+  bool wanted = true;
+  auto add = [&](char c) {
+    window[made++ % WINDOW] = c;
+    if (made % WINDOW == 0) wanted = to(with, window.get(), WINDOW);
+  };
   Codes text, back;
-  for (bool last = false; !last && to.size() < most;) {
+  for (bool last = false; !last && wanted && made < p.size;) {
     last = in.take(1);
-    if (in.take(2) != 2) return;  // the packing tool checks that only this kind is used
+    if (in.take(2) != 2) return false;  // the packing tool checks that only this kind is used
     uint8_t lengths[320] = {};
     int texts = in.take(5) + 257, backs = in.take(5) + 1, n = in.take(4) + 4;
     for (int i = 0; i < n; i++) lengths[ORDER[i]] = uint8_t(in.take(3));
@@ -68,16 +74,18 @@ void unpack(const Packed& p, std::string& to) {
     }
     back.make(lengths + texts, backs);
     text.make(lengths, texts);
-    while (to.size() < most) {
+    while (wanted && made < p.size) {
       int s = text.read(in);
-      if (s < 256) { to += char(s); continue; }
+      if (s < 256) { add(char(s)); continue; }
       if (s == 256) break;
       int length = s == 285 ? 258 : extra(in, s - 257, 4, 3);
       size_t distance = size_t(extra(in, back.read(in), 2, 1));
-      if (distance > to.size() - start) return;
-      while (length-- && to.size() < most) to += to[to.size() - distance];
+      if (distance > made || distance > WINDOW) return false;
+      while (length-- && wanted && made < p.size) add(window[(made - distance) % WINDOW]);
     }
   }
+  if (wanted && made % WINDOW) wanted = to(with, window.get(), made % WINDOW);
+  return wanted && made == p.size;
 }
 
 }  // namespace ms
