@@ -44,6 +44,9 @@ enum class Layout { Factory, New, Other };
 enum class Phase { Idle, Receiving, Checking, Ready, Changing, Leaving };
 struct File { bool ready = false, ours = false; size_t size = 0; std::string sha256, version; };
 
+#ifdef REHEARSAL
+bool homeFirst();                   // the earlier program starts next, whatever happens to us. False if it can't
+#endif
 void begin();                       // call first: counts crashes, and finishes or undoes what an earlier start began
 void loop();                        // goes back to the factory program when nobody uses the installer
 void used();                        // somebody is

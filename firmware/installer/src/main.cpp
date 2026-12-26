@@ -8,6 +8,10 @@
 static int64_t started = 0;  // the chip's own count may carry on through a restart
 ms::Millis now() { return (esp_timer_get_time() - started) / 1000; }
 
+#ifdef REHEARSAL
+static bool home = false;
+#endif
+
 static void show() {
   using change::Phase;
   const std::string open = "On a phone or computer,\nopen\n" + wifi::address();
@@ -29,6 +33,7 @@ static void show() {
   if (!wifi::online()) return screen::show("Joining Wi-Fi", "Using the network this\nscreen already knows");
   if (change::layout() == change::Layout::Other) return screen::show("Can't install", "This screen is different\ninside. It wasn't changed.\nOpen\n" + wifi::address());
 #ifdef REHEARSAL
+  if (!home) return screen::show("No way back", "Don't unplug it.\nOpen\n" + wifi::address());
   screen::show("Rehearsal", open);
 #else
   screen::show("DeskGlance", open);
@@ -37,6 +42,9 @@ static void show() {
 
 extern "C" void app_main() {
   started = esp_timer_get_time();
+#ifdef REHEARSAL
+  home = change::homeFirst();
+#endif
   nvs_flash_init();  // shared with the factory program. If it is damaged or full, leave it so: we can do without
   esp_task_wdt_add(nullptr);  // from here on, getting stuck counts as a crash
   change::begin();

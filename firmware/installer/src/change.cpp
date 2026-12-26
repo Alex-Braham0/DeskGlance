@@ -90,6 +90,16 @@ static bool lookBack() {
   return found != Layout::New || (esp_flash_read(nullptr, start, o->address, sizeof start) == ESP_OK && ms::isOurs(start));
 }
 
+#ifdef REHEARSAL
+// A rehearsal never needs to start twice. So before anything that could go wrong, name the earlier program as the next to
+// start: a crash, a freeze, a power dip or pulling the plug then all lead back to it, with nothing left to count or decide
+bool homeFirst() {
+  bool ok = esp_ota_set_boot_partition(other()) == ESP_OK;  // it checks the whole program first
+  if (ok) step("home");
+  return ok;
+}
+#endif
+
 Layout layout() { return found; }
 Phase phase() { return doing; }
 int percent() { return done; }

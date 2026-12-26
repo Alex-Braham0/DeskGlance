@@ -1,5 +1,5 @@
 """The real installer on simulated screens: installing, refusing, losing power, and going back.
-    .venv/Scripts/python tests/test_installer.py [install refuse cuts slot1 back freeze layouts rehearsal setup pulls page browser]
+    .venv/Scripts/python tests/test_installer.py [install refuse cuts slot1 back freeze layouts rehearsal ways_back setup pulls page browser]
 Each part has its own simulated screens, so parts can run side by side. With no names, all of them run, four screens at a time.
 Whenever a different program takes over, the simulator is switched off and on in place of the chip's own restart (see firmware/installer/README.md)."""
 import hashlib, os, random, re, socket, subprocess, sys, threading, time
@@ -277,6 +277,45 @@ def rehearsal():
         v.off()
 
 
+def rehearsal_ends(name, fault="none", how=None, seconds=0):
+    """However a rehearsal ends, even in the middle of something, the next start is the factory program."""
+    v = Box(name, fault, build="virtual_rehearsal")
+    try:
+        check(f"{name}: the way back is set before anything else", v.wait("STEP home", 15), v.lines[-10:])
+        if how: how(v)
+        time.sleep(seconds)
+        v.again()
+        check(f"{name}: the factory program runs", v.started(FACTORY_RUNS) and v.ready(), v.lines[-10:])
+        check(f"{name}: with its table and program as they were", untouched(v))
+        check(f"{name}: and its Wi-Fi details", storage()[64:64 + 9 * 32] == v.flash(0x9040, 9 * 32))
+    finally:
+        v.off()
+
+
+def half_sent(v):
+    data = firmware("chosen")
+    check("rehearsal-half-sent: it is online", v.online())
+    s = socket.create_connection(("127.0.0.1", v.port), 10)
+    s.sendall(f"POST /api/firmware HTTP/1.1\r\nHost: {ADDRESS}\r\nContent-Length: {len(data)}\r\n\r\n".encode() + data[:len(data) // 2])
+    check("rehearsal-half-sent: it is receiving", v.wait("STEP receiving", 10), v.lines[-10:])
+    time.sleep(1)
+    s.close()
+
+
+def no_way_back():
+    v = Box("rehearsal-alone", build="virtual_rehearsal", factory=False)
+    try:
+        check("rehearsal-alone: with nothing to go back to, the screen says so", v.online() and "No way back" in v.screen() and not v.state()["canLeave"], v.screen())
+        check("rehearsal-alone: and it never claims otherwise", not v.find("STEP home"))
+    finally:
+        v.off()
+
+
+def ways_back():
+    together((rehearsal_ends, "rehearsal-plug-pulled"), (rehearsal_ends, "rehearsal-crash", "crash", None, 5), (rehearsal_ends, "rehearsal-freeze", "freeze", None, 8))
+    together((rehearsal_ends, "rehearsal-half-sent", "none", half_sent), (no_way_back,))
+
+
 def setup(name, wifi, words):
     v = Box(name, wifi=wifi)
     try:
@@ -386,5 +425,5 @@ def browser():
 
 
 if __name__ == "__main__":
-    parts = dict(install=install, refuse=refuse, cuts=cuts, slot1=slot1, back=back, freeze=freeze, layouts=layouts, rehearsal=rehearsal, setup=setups, pulls=pulls, page=page, browser=browser)
+    parts = dict(install=install, refuse=refuse, cuts=cuts, slot1=slot1, back=back, freeze=freeze, layouts=layouts, rehearsal=rehearsal, ways_back=ways_back, setup=setups, pulls=pulls, page=page, browser=browser)
     run(*(parts[a] for a in sys.argv[1:] or parts))

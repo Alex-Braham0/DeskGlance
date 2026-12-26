@@ -7,14 +7,14 @@ A small program, uploaded once on the factory's own update page. It joins the Wi
 | Build everything and check its size and instructions | `.venv\Scripts\python firmware\installer\make.py` |
 | Build one | the same, then `installer`, `rehearsal`, `virtual` or `virtual_rehearsal` |
 | Every test, on the simulated chip | `.venv\Scripts\python tests\test_installer.py` |
-| Some of them | the same, then any of `install refuse cuts slot1 back freeze layouts rehearsal setup pulls page browser` |
+| Some of them | the same, then any of `install refuse cuts slot1 back freeze layouts rehearsal ways_back setup pulls page browser` |
 | Try the page yourself, with a pretend list | `.venv\Scripts\python tests\virtual_installer.py` |
 
 - Builds take turns: several at once overload the PC
 - Each part of the tests takes about a minute or less, and parts can run side by side, three at a time
 - The tests need the normal firmware's `virtual` build, which stands in for both the factory program and the version chosen
 - **Settings:** `LIST_ADDRESS` in `CMakeLists.txt` is the list's address, built in for good. The simulated builds use a local test server instead
-- Finished files go in `build`. The one ending in `rehearsal-1.bin` can't change the storage
+- Finished files go in `build`. The one ending in `rehearsal-1.bin` can't change the storage, and names the earlier program as the next to start before it does anything else
 
 | File | What it does |
 |---|---|
